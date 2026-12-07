@@ -1,12 +1,12 @@
 # Manual de usuario de Cartasenda
 
-Esta guía explica cómo planificar, revisar y guardar rutas con la aplicación publicada en [senderismo.amorenogomez.com](https://senderismo.amorenogomez.com/).
+Esta guía explica cómo planificar, revisar y guardar rutas con la aplicación publicada en [senderismo.amorenogomez.com](https://cartasenda.amorenogomez.com/).
 
 ## 1. Abrir la aplicación y guardar el trabajo
 
 La aplicación funciona en el navegador y no requiere crear una cuenta. El proyecto se guarda automáticamente en el navegador actual. Para conservar una copia o continuar en otro navegador o dispositivo, usa **Guardar proyecto** y guarda el archivo JSON. Para recuperarlo después, selecciona **Abrir proyecto**.
 
-Los proyectos, mapas locales y preferencias del mapa no se sincronizan entre dispositivos. Mantén una copia descargada del proyecto si quieres conservarla fuera del navegador.
+Los proyectos, mapas locales y preferencias del mapa no se sincronizan entre dispositivos. Mantén una copia descargada del proyecto si quieres conservarla fuera del navegador. Los datos guardados en este navegador y los mapas locales se migran al almacenamiento de Cartasenda; los proyectos JSON exportados con versiones anteriores siguen siendo compatibles.
 
 ![Vista de Cartasenda con el mapa topográfico y las herramientas de planificación](images/cartasenda-vista-general.jpg)
 
