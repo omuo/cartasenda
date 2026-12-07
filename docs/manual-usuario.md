@@ -1,6 +1,6 @@
 # Manual de usuario de Cartasenda
 
-Esta guía explica cómo planificar, revisar y guardar rutas con la aplicación publicada en [senderismo.amorenogomez.com](https://cartasenda.amorenogomez.com/).
+Esta guía explica cómo planificar, revisar y guardar rutas con la aplicación publicada en [cartasenda.amorenogomez.com](https://cartasenda.amorenogomez.com/).
 
 ## 1. Abrir la aplicación y guardar el trabajo
 
