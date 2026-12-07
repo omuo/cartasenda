@@ -17,6 +17,7 @@ Consulta el [manual de usuario de Cartasenda](docs/manual-usuario.md) para ver c
 - Capa opcional de senderos homologados GR, PR y SL del servicio de teselas IGN/CNIG-FEDME, superpuesta al mapa elegido.
 - Cálculo de rutas entre dos o más puntos mediante BRouter, con perfil de senderismo y datos de caminos de OpenStreetMap.
 - Dibujo manual, guardado y eliminación de tramos independientes.
+- Centrado del mapa en cualquier tramo desde su fila, incluidos los tracks importados.
 - Color personalizable por tramo, conservado con el proyecto local.
 - Reordenación manual y automática de tramos por proximidad de extremos. La ordenación automática puede invertir el sentido de los tramos para encadenarlos y el GPX conserva los tramos separados; no dibuja conexiones falsas cuando hay huecos.
 - Puntos de interés independientes con símbolos SVG seleccionables (fuente, cima, refugio, mirador, camping, aparcamiento, cruce y árbol), nombre y color editables.
