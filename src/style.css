@@ -23,7 +23,7 @@ button:disabled { cursor: wait; opacity: .65; }
 .app-shell { min-height: 100vh; display: flex; flex-direction: column; }
 .topbar { height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 0 24px; background: #fff; border-bottom: 1px solid var(--line); z-index: 20; }
 .brand { display: flex; align-items: center; gap: 11px; color: var(--ink); text-decoration: none; }
-.brand-mark { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: #fff; background: var(--green); font-size: 23px; font-weight: 700; }
+.brand-logo { width: 36px; height: 36px; object-fit: contain; flex: 0 0 auto; }
 .brand strong { display: block; font-size: 15px; letter-spacing: -.02em; }
 .brand small { display: block; margin-top: 1px; color: var(--muted); font-size: 11px; }
 .top-actions { display: flex; align-items: center; gap: 8px; }

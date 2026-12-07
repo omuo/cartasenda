@@ -1,8 +1,8 @@
-# Rutas de senderismo
+# Cartasenda
 
-Aplicación web estática para planificar rutas de senderismo. El proyecto está preparado para publicarse en GitHub Pages; no necesita servidor propio ni incluye teselas cartográficas en el repositorio.
+Cartasenda es una aplicación web gratuita para planificar, dibujar y revisar rutas de senderismo sobre cartografía topográfica. Funciona en el navegador y se publica en GitHub Pages, sin servidor propio.
 
-Consulta el [manual de usuario](docs/manual-usuario.md) para ver cómo planificar, importar y exportar rutas.
+Consulta el [manual de usuario de Cartasenda](docs/manual-usuario.md) para ver cómo planificar, importar y exportar rutas.
 
 ## Funciones de esta primera versión
 
