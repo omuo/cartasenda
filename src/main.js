@@ -450,6 +450,23 @@ function renderLists() {
       summary.append(swatch, text);
       const actions = document.createElement('div');
       actions.className = 'segment-actions';
+      const center = document.createElement('button');
+      center.className = 'icon-button';
+      center.type = 'button';
+      center.textContent = '⌖';
+      center.setAttribute('aria-label', `Centrar el mapa en ${name.textContent}`);
+      center.title = 'Centrar el mapa en este tramo';
+      center.addEventListener('click', () => {
+        const feature = routeSource.getFeatures().find((candidate) => candidate.get('id') === segment.id);
+        const size = map.getSize();
+        if (!feature || !size) return;
+        map.getView().fit(feature.getGeometry().getExtent(), {
+          size,
+          padding: [40, 40, 40, 40],
+          maxZoom: 16,
+          duration: 350
+        });
+      });
       const visibility = document.createElement('button');
       visibility.className = 'icon-button';
       visibility.type = 'button';
