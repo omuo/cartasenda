@@ -26,6 +26,7 @@ const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) /
 const IGN_VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo_CNIG.json';
 const OSM_VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const ROUTER_URL = 'https://brouter.de/brouter';
+const CARTOCIUDAD_ROUTE_URL = 'https://www.cartociudad.es/services/api/route';
 
 const $ = (id) => document.getElementById(id);
 const mapElement = $('map');
@@ -346,7 +347,7 @@ function renderLists() {
       const meta = document.createElement('small');
       const elevation = segmentElevationStats(segment);
       const elevationText = elevation ? ` · +${elevation.ascent} / −${elevation.descent} m` : '';
-      meta.textContent = `${segment.method === 'automatic' ? 'Automático' : segment.method === 'imported' ? 'Importado' : 'Manual'} · ${formatDistance(distanceMeters(segment.coordinates))}${elevationText}`;
+      meta.textContent = `${segment.method === 'automatic' ? (segment.router === 'cartociudad' ? 'Automático · CartoCiudad' : segment.router === 'brouter' ? 'Automático · BRouter' : 'Automático') : segment.method === 'imported' ? 'Importado' : 'Manual'} · ${formatDistance(distanceMeters(segment.coordinates))}${elevationText}`;
       text.append(name, meta);
       const summary = document.createElement('div');
       summary.className = 'segment-summary';
@@ -540,44 +541,123 @@ function addAutoWaypoint(coordinates) {
   $('routeNotice').className = 'notice info';
 }
 
+function decodePolyline(encoded) {
+  let index = 0;
+  let latitude = 0;
+  let longitude = 0;
+  const coordinates = [];
+  const decodeValue = () => {
+    let result = 0;
+    let shift = 0;
+    let byte;
+    do {
+      if (index >= encoded.length) throw new Error('La geometría de CartoCiudad está incompleta.');
+      byte = encoded.charCodeAt(index++) - 63;
+      if (byte < 0 || byte > 63 || shift > 30) throw new Error('La geometría de CartoCiudad no tiene un formato válido.');
+      result |= (byte & 0x1f) << shift;
+      shift += 5;
+    } while (byte >= 0x20);
+    return result & 1 ? ~(result >> 1) : result >> 1;
+  };
+  while (index < encoded.length) {
+    latitude += decodeValue();
+    longitude += decodeValue();
+    coordinates.push([longitude / 1e5, latitude / 1e5]);
+  }
+  return coordinates;
+}
+
+async function calculateCartoCiudadRoute(points) {
+  const coordinates = [];
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const [fromLon, fromLat] = points[index];
+    const [toLon, toLat] = points[index + 1];
+    const params = new URLSearchParams({
+      orig: `${fromLat},${fromLon}`,
+      dest: `${toLat},${toLon}`,
+      locale: 'es',
+      vehicle: 'WALK'
+    });
+    const response = await fetch(`${CARTOCIUDAD_ROUTE_URL}?${params.toString()}`, {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(60000)
+    });
+    if (!response.ok) throw new Error(`CartoCiudad respondió con HTTP ${response.status}.`);
+    const result = await response.json();
+    if (!(result.found === true || result.found === 'true' || result.info?.routeFound === 'true')) {
+      throw new Error('CartoCiudad no ha encontrado un camino entre dos de los puntos.');
+    }
+    const leg = decodePolyline(result.geom || '');
+    if (leg.length < 2) throw new Error('CartoCiudad devolvió un tramo sin geometría suficiente.');
+    coordinates.push(...(coordinates.length ? leg.slice(1) : leg));
+  }
+  return coordinates;
+}
+
+function updateRouteEngineControls() {
+  const cartociudad = $('routeEngine').value === 'cartociudad';
+  $('routeProfile').disabled = cartociudad;
+  $('routeEngineNotice').textContent = cartociudad
+    ? 'CartoCiudad usa su red viaria y el modo a pie; el perfil de BRouter no se aplica.'
+    : 'BRouter calcula sobre caminos de OpenStreetMap y permite elegir un perfil de senderismo.';
+}
+
 async function calculateAutoRoute() {
   if (state.autoPoints.length < 2) {
     showToast('Marca al menos el inicio y el destino.', 'error');
     return;
   }
   const button = $('calculateRoute');
+  const provider = $('routeEngine').value;
   button.disabled = true;
   button.textContent = 'Calculando…';
-  setNotice('Enviando los puntos a BRouter para calcular un recorrido por caminos.', 'info');
+  setNotice(provider === 'cartociudad'
+    ? 'Consultando CartoCiudad para calcular la ruta a pie por su red viaria.'
+    : 'Enviando los puntos a BRouter para calcular un recorrido por caminos.', 'info');
   try {
-    const lonlats = state.autoPoints.map(([lon, lat]) => `${lon},${lat}`).join('|');
-    const params = new URLSearchParams({ lonlats, profile: $('routeProfile').value, alternativeidx: '0', format: 'geojson', trackname: 'Ruta senderismo' });
-    const response = await fetch(`${ROUTER_URL}?${params.toString()}`, { headers: { Accept: 'application/geo+json, application/json' }, signal: AbortSignal.timeout(60000) });
-    if (!response.ok) throw new Error(`BRouter respondió con HTTP ${response.status}`);
-    const geojson = await response.json();
-    const features = new GeoJSON().readFeatures(geojson, { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' });
-    const line = features.find((feature) => ['LineString', 'MultiLineString'].includes(feature.getGeometry()?.getType()));
-    if (!line) throw new Error('La respuesta no contiene un trazado de ruta reconocible.');
-    const geometry = line.getGeometry();
-    const projectedCoords = geometry.getType() === 'LineString' ? geometry.getCoordinates() : geometry.getCoordinates().flat();
-    const coordinates = projectedCoords.map((coord) => toLonLat(coord));
+    let coordinates;
+    let elevations = [];
+    if (provider === 'cartociudad') {
+      coordinates = await calculateCartoCiudadRoute(state.autoPoints);
+    } else {
+      const lonlats = state.autoPoints.map(([lon, lat]) => `${lon},${lat}`).join('|');
+      const params = new URLSearchParams({ lonlats, profile: $('routeProfile').value, alternativeidx: '0', format: 'geojson', trackname: 'Ruta senderismo' });
+      const response = await fetch(`${ROUTER_URL}?${params.toString()}`, { headers: { Accept: 'application/geo+json, application/json' }, signal: AbortSignal.timeout(60000) });
+      if (!response.ok) throw new Error(`BRouter respondió con HTTP ${response.status}`);
+      const geojson = await response.json();
+      const features = new GeoJSON().readFeatures(geojson, { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' });
+      const line = features.find((feature) => ['LineString', 'MultiLineString'].includes(feature.getGeometry()?.getType()));
+      if (!line) throw new Error('La respuesta no contiene un trazado de ruta reconocible.');
+      const geometry = line.getGeometry();
+      const projectedCoords = geometry.getType() === 'LineString' ? geometry.getCoordinates() : geometry.getCoordinates().flat();
+      coordinates = projectedCoords.map((coord) => toLonLat(coord));
+      elevations = projectedCoords.map((coord) => coord[2]).filter(Number.isFinite);
+    }
     const total = state.segments.length + 1;
     state.segments.push({
       id: createId(),
       name: `Ruta automática ${total}`,
       method: 'automatic',
+      router: provider,
       color: '#287f70',
       coordinates,
-      elevation: projectedCoords.map((coord) => coord[2]).filter(Number.isFinite)
+      ...(elevations.length ? { elevation: elevations } : {})
     });
     state.autoPoints = [];
     saveLocalState();
     syncMapFeatures();
-    setNotice('Ruta calculada. BRouter usa datos de caminos de OpenStreetMap; comprueba el trazado y las restricciones sobre el terreno.', 'success');
+    const sourceNotice = provider === 'cartociudad'
+      ? 'CartoCiudad ha calculado a pie sobre su red viaria. Comprueba que el resultado sigue sendas adecuadas; este servicio no prioriza perfiles de senderismo.'
+      : 'BRouter usa datos de caminos de OpenStreetMap; comprueba el trazado y las restricciones sobre el terreno.';
+    setNotice(sourceNotice, 'success');
   } catch (error) {
-    const detail = error?.name === 'TimeoutError' ? 'La consulta ha tardado demasiado.' : error?.message || 'No se pudo conectar con BRouter.';
-    setNotice(`${detail} Puedes conservar los puntos y dibujar el tramo manualmente.`, 'error');
-    showToast('No se pudo calcular la ruta automática.', 'error');
+    const detail = error?.name === 'TimeoutError'
+      ? 'La consulta ha tardado demasiado.'
+      : provider === 'cartociudad' && error instanceof TypeError
+        ? 'El navegador no ha podido acceder a CartoCiudad. Puedes cambiar el motor a BRouter.'
+        : error?.message || `No se pudo conectar con ${provider === 'cartociudad' ? 'CartoCiudad' : 'BRouter'}.`;
+    setNotice(`${detail} Se conservan los puntos marcados para intentarlo con el otro motor o dibujar el tramo manualmente.`, 'error');
+    showToast(`No se pudo calcular la ruta con ${provider === 'cartociudad' ? 'CartoCiudad' : 'BRouter'}.`, 'error');
   } finally {
     button.disabled = false;
     button.textContent = 'Calcular ruta';
@@ -911,6 +991,8 @@ function bindEvents() {
   $('undoPoint').addEventListener('click', () => { state.manualPoints.pop(); drawPreview(); });
   $('undoAutoPoint').addEventListener('click', () => { state.autoPoints.pop(); drawPreview(); });
   $('calculateRoute').addEventListener('click', calculateAutoRoute);
+  $('routeEngine').addEventListener('change', updateRouteEngineControls);
+  updateRouteEngineControls();
   $('clearRoute').addEventListener('click', () => {
     if (!state.segments.length && !state.waypoints.length && !state.manualPoints.length && !state.autoPoints.length) return;
     if (!window.confirm('¿Borrar todos los tramos y puntos del proyecto actual?')) return;
