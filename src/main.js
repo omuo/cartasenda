@@ -530,7 +530,7 @@ function renderLists() {
         saveLocalState();
         syncMapFeatures();
       });
-      actions.append(visibility, rename, colorPicker, up, down, exportOne, remove);
+      actions.append(center, visibility, rename, colorPicker, up, down, exportOne, remove);
       row.append(summary, actions);
       list.append(row);
     });
