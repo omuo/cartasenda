@@ -1,0 +1,54 @@
+# Rutas de senderismo
+
+Aplicación web estática para planificar rutas de senderismo. El proyecto está preparado para publicarse en GitHub Pages; no necesita servidor propio ni contiene mapas de terceros.
+
+## Funciones de esta primera versión
+
+- Cartografía en línea del IGN/CNIG: Mapa Topográfico Nacional ráster, PNOA Máxima Actualidad y Mapa Ciudadano vectorial.
+- Cálculo de rutas entre dos o más puntos mediante BRouter, con perfil de senderismo y datos de caminos de OpenStreetMap.
+- Dibujo manual, guardado y eliminación de tramos independientes.
+- Reordenación de tramos y exportación conjunta como un track GPX con segmentos separados; no se dibujan conexiones falsas cuando queda un hueco.
+- Puntos de interés con nombre y coordenadas.
+- Importación de recorridos GPX, KML y GeoJSON; exportación GPX.
+- Carga local de mapas vectoriales GeoJSON y KML. Se guardan en IndexedDB del navegador y no se envían al repositorio.
+- Servicios XYZ/TMS y WMS añadidos por el usuario.
+- Guardado del proyecto en el navegador y exportación/importación de una copia JSON.
+- Interfaz adaptable a escritorio y móvil.
+
+## Alcance y límites
+
+- Los mapas completos de Viajeros Fisgones, TopoHispania, TopoMadrid y Topo Guadarrama no están incluidos en el repositorio ni en la web publicada.
+- Los mapas Garmin IMG, MBTiles y GeoPackage todavía no se pueden cargar en esta versión. Los formatos locales admitidos actualmente son GeoJSON y KML.
+- El cálculo automático depende de la disponibilidad de BRouter y de que existan caminos en OpenStreetMap. Las coordenadas seleccionadas se envían a `brouter.de` para calcular el recorrido.
+- Las capas oficiales se consultan en los servicios en línea del IGN/CNIG; PNOA Máxima Actualidad depende de las fechas de vuelo y publicación disponibles por zona.
+- Los mapas y proyectos locales se guardan en el navegador actual. No se sincronizan entre dispositivos. Conviene exportar copias de seguridad.
+- Un trazado calculado o importado no confirma que el camino siga abierto ni que sea transitable. Comprueba permisos, cierres y condiciones sobre el terreno.
+
+## Desarrollo local
+
+Requiere Node.js 22.12 o posterior.
+
+```bash
+npm install
+npm run dev
+```
+
+Para generar la aplicación estática:
+
+```bash
+npm run build
+```
+
+El resultado se crea en `dist/`.
+
+## Publicación en GitHub Pages
+
+El flujo `.github/workflows/pages.yml` construye la aplicación y despliega `dist/` cada vez que se actualiza `main`. La primera vez, el propietario del repositorio debe abrir **Settings → Pages** y seleccionar **GitHub Actions** como fuente de publicación. Después de esa configuración, el flujo publicará las actualizaciones automáticamente.
+
+## Fuentes cartográficas y atribución
+
+- IGN/CNIG: Mapa Topográfico Nacional, PNOA y Mapa Ciudadano.
+- PNOA: ortofotografía de máxima actualidad según disponibilidad territorial.
+- OpenStreetMap: datos utilizados por el servicio de cálculo BRouter.
+
+Los servicios conservan sus condiciones de acceso y atribución. No se copian sus teselas al repositorio.
