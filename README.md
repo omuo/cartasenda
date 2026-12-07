@@ -11,6 +11,7 @@ Aplicación web estática para planificar rutas de senderismo. El proyecto está
 - Puntos de interés con nombre y coordenadas.
 - Importación de recorridos GPX, KML y GeoJSON; exportación GPX.
 - Carga local de mapas vectoriales GeoJSON y KML. Se guardan en IndexedDB del navegador y no se envían al repositorio.
+- Para usar datos locales que tengas en GeoPackage o Shapefile, expórtalos desde QGIS como GeoJSON (EPSG:4326); conviene recortar primero la zona de interés.
 - Servicios XYZ/TMS y WMS añadidos por el usuario.
 - Guardado del proyecto en el navegador y exportación/importación de una copia JSON.
 - Interfaz adaptable a escritorio y móvil.
@@ -18,7 +19,7 @@ Aplicación web estática para planificar rutas de senderismo. El proyecto está
 ## Alcance y límites
 
 - Los mapas completos de Viajeros Fisgones, TopoHispania, TopoMadrid y Topo Guadarrama no están incluidos en el repositorio ni en la web publicada.
-- Los mapas Garmin IMG, MBTiles y GeoPackage todavía no se pueden cargar en esta versión. Los formatos locales admitidos actualmente son GeoJSON y KML.
+- Los mapas Garmin IMG, MBTiles y GeoPackage todavía no se pueden cargar en esta versión. Los formatos locales admitidos actualmente son GeoJSON y KML; GeoPackage y Shapefile requieren conversión previa con QGIS.
 - El cálculo automático depende de la disponibilidad de BRouter y de que existan caminos en OpenStreetMap. Las coordenadas seleccionadas se envían a `brouter.de` para calcular el recorrido.
 - Las capas oficiales se consultan en los servicios en línea del IGN/CNIG; PNOA Máxima Actualidad depende de las fechas de vuelo y publicación disponibles por zona.
 - Los mapas y proyectos locales se guardan en el navegador actual. No se sincronizan entre dispositivos. Conviene exportar copias de seguridad.
