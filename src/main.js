@@ -23,12 +23,26 @@ import { apply } from 'ol-mapbox-style';
 const STORAGE_KEY = 'rutas-senderismo.project.v1';
 const MAP_DB = 'rutas-senderismo-local-maps';
 const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) / CNIG';
-const VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo.json';
+const VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo_CNIG.json';
 const ROUTER_URL = 'https://brouter.de/brouter';
 
 const $ = (id) => document.getElementById(id);
 const mapElement = $('map');
 const toastElement = $('toast');
+
+function createId() {
+  if (typeof globalThis.crypto?.randomUUID === 'function') {
+    return globalThis.createId();
+  }
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
 
 const baseLayers = {
   mtn: new TileLayer({
@@ -320,7 +334,7 @@ function setMode(mode) {
 function addWaypoint(coordinates, suppliedName = '') {
   const input = $('waypointName');
   const name = suppliedName || input.value.trim() || `Punto ${state.waypoints.length + 1}`;
-  state.waypoints.push({ id: crypto.randomUUID(), name, kind: 'Punto de interés', coordinates });
+  state.waypoints.push({ id: createId(), name, kind: 'Punto de interés', coordinates });
   input.value = '';
   saveLocalState();
   syncMapFeatures();
@@ -342,7 +356,7 @@ function finishManualSegment() {
   }
   const number = state.segments.length + 1;
   state.segments.push({
-    id: crypto.randomUUID(),
+    id: createId(),
     name: `Tramo ${number}`,
     method: 'manual',
     color: '#db5b37',
@@ -386,7 +400,7 @@ async function calculateAutoRoute() {
     const coordinates = projectedCoords.map((coord) => toLonLat(coord));
     const total = state.segments.length + 1;
     state.segments.push({
-      id: crypto.randomUUID(),
+      id: createId(),
       name: `Ruta automática ${total}`,
       method: 'automatic',
       color: '#287f70',
@@ -417,12 +431,12 @@ function renderImportedFeatures(features, label) {
       for (const line of lines) {
         if (line.length < 2) continue;
         const coordinates = line.map((coord) => toLonLat(coord));
-        state.segments.push({ id: crypto.randomUUID(), name: feature.get('name') || `${label} · tramo ${added + 1}`, method: 'imported', color: '#7368b5', coordinates });
+        state.segments.push({ id: createId(), name: feature.get('name') || `${label} · tramo ${added + 1}`, method: 'imported', color: '#7368b5', coordinates });
         added += 1;
       }
     } else if (geometry.getType() === 'Point') {
       const coordinates = toLonLat(geometry.getCoordinates());
-      state.waypoints.push({ id: crypto.randomUUID(), name: feature.get('name') || `Punto importado ${state.waypoints.length + 1}`, kind: feature.get('type') || 'Importado', coordinates });
+      state.waypoints.push({ id: createId(), name: feature.get('name') || `Punto importado ${state.waypoints.length + 1}`, kind: feature.get('type') || 'Importado', coordinates });
     }
   }
   if (added) {
@@ -478,7 +492,7 @@ async function mapDbRequest(mode, operation) {
 }
 
 async function addLocalMap(file, savedRecord = null) {
-  const id = savedRecord?.id || crypto.randomUUID();
+  const id = savedRecord?.id || createId();
   const record = savedRecord || { id, name: file.name, type: file.name.split('.').pop().toLowerCase(), text: await file.text(), addedAt: new Date().toISOString() };
   const format = record.type === 'kml' ? new KML({ extractStyles: false }) : new GeoJSON();
   const features = format.readFeatures(record.text, { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' });
@@ -667,9 +681,13 @@ function chooseBaseLayer(value) {
   baseLayers.mtn.setVisible(value === 'mtn');
   baseLayers.pnoa.setVisible(value === 'pnoa');
   baseLayers.vector.setVisible(value === 'vector');
-  const title = { mtn: 'Mapa Topográfico Nacional', pnoa: 'PNOA Máxima Actualidad', vector: 'Mapa vectorial topográfico' }[value];
+  const title = { mtn: 'Mapa Topográfico Nacional', pnoa: 'PNOA Máxima Actualidad', vector: 'Mapa vectorial topográfico IGN/CNIG' }[value];
   $('mapTitle').textContent = title;
-  $('mapSubtitle').textContent = value === 'pnoa' ? 'Ortofoto oficial · cobertura por zonas' : 'IGN · España';
+  $('mapSubtitle').textContent = value === 'pnoa'
+    ? 'Ortofoto oficial · cobertura por zonas'
+    : value === 'vector'
+      ? 'Cartografía vectorial oficial · carga en línea'
+      : 'IGN · España';
 }
 
 async function addCustomService() {
@@ -784,7 +802,7 @@ async function initializeVectorBase() {
     baseLayers.vector.set('attributions', 'Mapa vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
   } catch {
     $('mapSubtitle').textContent = 'La capa vectorial del IGN no respondió; puedes usar MTN o PNOA.';
-    $('baseMap').querySelector('option[value="vector"]').textContent = 'IGN · Mapa vectorial (si está disponible)';
+    $('baseMap').querySelector('option[value="vector"]').textContent = 'IGN · Mapa vectorial topográfico (no disponible temporalmente)';
   }
 }
 
