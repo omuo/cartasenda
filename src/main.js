@@ -23,7 +23,32 @@ import { apply } from 'ol-mapbox-style';
 const STORAGE_KEY = 'rutas-senderismo.project.v1';
 const MAP_DB = 'rutas-senderismo-local-maps';
 const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) / CNIG';
-const VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo_CNIG.json';
+const VECTOR_STYLE = {
+  version: 8,
+  sources: {
+    ign: {
+      type: 'vector',
+      tiles: ['https://vt-mapabase.idee.es/1.0.0/mapabase/{z}/{x}/{y}.pbf'],
+      minzoom: 0,
+      maxzoom: 17
+    }
+  },
+  layers: [
+    { id: 'fondo', type: 'background', paint: { 'background-color': '#f5f4ed' } },
+    { id: 'tierra', type: 'fill', source: 'ign', 'source-layer': 'tierra_firme_pol', minzoom: 3, paint: { 'fill-color': '#fffef3' } },
+    { id: 'agua-pol', type: 'fill', source: 'ign', 'source-layer': 'hidrografia_pol', minzoom: 8, paint: { 'fill-color': '#b3e3f9', 'fill-outline-color': '#4ba9d5' } },
+    { id: 'agua-line', type: 'line', source: 'ign', 'source-layer': 'hidrografia_lin', minzoom: 10, paint: { 'line-color': '#6ab7df', 'line-width': 1.4 } },
+    { id: 'curvas', type: 'line', source: 'ign', 'source-layer': 'altimetria_lin', minzoom: 13, paint: { 'line-color': '#a58a69', 'line-width': 0.6 } },
+    { id: 'carreteras-principales', type: 'line', source: 'ign', 'source-layer': 'carretera_general_lin', minzoom: 8, paint: { 'line-color': '#d98561', 'line-width': 1.7 } },
+    { id: 'autovias', type: 'line', source: 'ign', 'source-layer': 'autovia_lin', minzoom: 7, paint: { 'line-color': '#e5a84c', 'line-width': 2 } },
+    { id: 'carreteras-autonomicas', type: 'line', source: 'ign', 'source-layer': 'carretera_autonomica_1er_nivel_lin', minzoom: 9, paint: { 'line-color': '#d7bd77', 'line-width': 1.4 } },
+    { id: 'otras-carreteras', type: 'line', source: 'ign', 'source-layer': 'carretera_otros_lin', minzoom: 12, paint: { 'line-color': '#d8b8a5', 'line-width': 1 } },
+    { id: 'vias-urbanas', type: 'line', source: 'ign', 'source-layer': 'via_urbana_lin', minzoom: 12, paint: { 'line-color': '#c9b9ae', 'line-width': 0.8 } },
+    { id: 'caminos', type: 'line', source: 'ign', 'source-layer': 'camino_lin', minzoom: 13, paint: { 'line-color': '#8b735e', 'line-width': 1.2, 'line-dasharray': [2, 1] } },
+    { id: 'sendas', type: 'line', source: 'ign', 'source-layer': 'senda_lin', minzoom: 13, paint: { 'line-color': '#9b6b52', 'line-width': 1.4, 'line-dasharray': [2, 1] } },
+    { id: 'rutas-senderismo', type: 'line', source: 'ign', 'source-layer': 'ruta_lin', minzoom: 13, paint: { 'line-color': '#c15d35', 'line-width': 2.2 } }
+  ]
+};
 const ROUTER_URL = 'https://brouter.de/brouter';
 
 const $ = (id) => document.getElementById(id);
@@ -798,7 +823,7 @@ function bindEvents() {
 
 async function initializeVectorBase() {
   try {
-    await apply(baseLayers.vector, VECTOR_STYLE_URL);
+    await apply(baseLayers.vector, VECTOR_STYLE);
     baseLayers.vector.setZIndex(0);
     baseLayers.vector.set('attributions', 'Mapa vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
     map.addLayer(baseLayers.vector);
