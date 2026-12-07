@@ -24,6 +24,10 @@ La opción **IGN · Mapa vectorial topográfico** se conecta al servicio en lín
 
 La carga de mapas locales es independiente. Para esta versión admite GeoJSON y KML. Si los datos que quieres usar están en GeoPackage (.gpkg) o Shapefile (.shp), ábrelos en QGIS y expórtalos como GeoJSON con CRS EPSG:4326. Recorta antes el área si el fichero es grande.
 
+## Cálculo automático y cartografía
+
+BRouter calcula las rutas sobre una red de caminos derivada de OpenStreetMap y aplica un perfil de actividad (por ejemplo, senderismo). El mapa base elegido en la aplicación solo sirve para visualizar el resultado: cambiar entre IGN vectorial, MTN, PNOA u OpenStreetMap no modifica la red que consulta BRouter. Por eso un camino visible en el mapa del IGN puede no formar parte de la ruta calculable si no está recogido en OpenStreetMap. Las peticiones se envían al servicio en línea de BRouter.
+
 ## Alcance y límites
 
 - Los mapas completos de Viajeros Fisgones, TopoHispania, TopoMadrid y Topo Guadarrama no están incluidos en el repositorio ni en la web publicada.
