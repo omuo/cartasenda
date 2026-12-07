@@ -68,6 +68,14 @@ const baseLayers = {
   vector: new LayerGroup({ visible: false, properties: { title: 'Mapa vectorial topográfico' } })
 };
 
+try {
+  await apply(baseLayers.vector, VECTOR_STYLE_URL);
+  baseLayers.vector.set('attributions', 'OpenFreeMap © OpenMapTiles · datos © OpenStreetMap contributors');
+} catch {
+  $('mapSubtitle').textContent = 'El proveedor del mapa vectorial no respondió; puedes usar MTN o PNOA.';
+  $('baseMap').querySelector('option[value="vector"]').textContent = 'OpenStreetMap · Mapa vectorial (no disponible temporalmente)';
+}
+
 const routeSource = new VectorSource();
 const waypointSource = new VectorSource();
 const previewSource = new VectorSource();
@@ -102,7 +110,7 @@ const waypointLayer = new VectorLayer({
 
 const map = new Map({
   target: mapElement,
-  layers: [baseLayers.mtn, baseLayers.pnoa, routeLayer, previewLayer, waypointLayer],
+  layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.vector, routeLayer, previewLayer, waypointLayer],
   view: new View({ center: fromLonLat([-3.7, 40.3]), zoom: 7, minZoom: 3, maxZoom: 20 })
 });
 
@@ -796,19 +804,6 @@ function bindEvents() {
   }
 }
 
-async function initializeVectorBase() {
-  try {
-    await apply(baseLayers.vector, VECTOR_STYLE_URL);
-    baseLayers.vector.setZIndex(0);
-    baseLayers.vector.set('attributions', 'OpenFreeMap © OpenMapTiles · datos © OpenStreetMap contributors');
-    map.addLayer(baseLayers.vector);
-    map.render();
-  } catch {
-    $('mapSubtitle').textContent = 'La capa vectorial del IGN no respondió; puedes usar MTN o PNOA.';
-    $('baseMap').querySelector('option[value="vector"]').textContent = 'IGN · Mapa vectorial topográfico (no disponible temporalmente)';
-  }
-}
-
 function checkProjectContinuityAfterChange() {
   const last = state.segments.at(-1);
   const previous = state.segments.at(-2);
@@ -819,7 +814,6 @@ function checkProjectContinuityAfterChange() {
 loadLocalState();
 syncMapFeatures();
 bindEvents();
-initializeVectorBase();
 restoreLocalMaps();
 window.addEventListener('resize', drawElevationProfile);
 window.addEventListener('beforeunload', saveLocalState);
