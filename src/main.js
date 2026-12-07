@@ -25,6 +25,7 @@ const MAP_DB = 'rutas-senderismo-local-maps';
 const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) / CNIG';
 const IGN_VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo_CNIG.json';
 const OSM_VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const OFFICIAL_TRAILS_STYLE_URL = 'https://vt-fedme.idee.es/files/styles/style.json';
 const ROUTER_URL = 'https://brouter.de/brouter';
 
 const $ = (id) => document.getElementById(id);
@@ -70,9 +71,12 @@ const baseLayers = {
   osmVector: new LayerGroup({ visible: false, properties: { title: 'OpenStreetMap · Mapa vectorial' } })
 };
 
+const officialTrails = new LayerGroup({ visible: false, properties: { title: 'Senderos homologados GR, PR y SL' } });
+
 const vectorBaseResults = await Promise.allSettled([
   apply(baseLayers.ignVector, IGN_VECTOR_STYLE_URL),
-  apply(baseLayers.osmVector, OSM_VECTOR_STYLE_URL)
+  apply(baseLayers.osmVector, OSM_VECTOR_STYLE_URL),
+  apply(officialTrails, OFFICIAL_TRAILS_STYLE_URL)
 ]);
 if (vectorBaseResults[0].status === 'fulfilled') {
   baseLayers.ignVector.set('attributions', 'Cartografía vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
@@ -83,6 +87,12 @@ if (vectorBaseResults[1].status === 'fulfilled') {
   baseLayers.osmVector.set('attributions', 'OpenFreeMap © OpenMapTiles · datos © OpenStreetMap contributors');
 } else {
   $('baseMap').querySelector('option[value="osm-vector"]').textContent = 'OpenStreetMap · Mapa vectorial (no disponible temporalmente)';
+}
+if (vectorBaseResults[2].status === 'fulfilled') {
+  officialTrails.set('attributions', 'Senderos homologados: © IGN/CNIG y FEDME');
+} else {
+  $('officialTrailsToggle').disabled = true;
+  $('officialTrailsToggle').parentElement.title = 'El servicio de senderos no está disponible temporalmente.';
 }
 
 const routeSource = new VectorSource();
@@ -120,7 +130,7 @@ const waypointLayer = new VectorLayer({
 
 const map = new Map({
   target: mapElement,
-  layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.ignVector, baseLayers.osmVector, routeLayer, previewLayer, waypointLayer],
+  layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.ignVector, baseLayers.osmVector, officialTrails, routeLayer, previewLayer, waypointLayer],
   view: new View({ center: fromLonLat([-3.7, 40.3]), zoom: 7, minZoom: 3, maxZoom: 20 })
 });
 
@@ -970,6 +980,13 @@ function bindSidebarResizer() {
 function bindEvents() {
   bindSidebarResizer();
   $('baseMap').addEventListener('change', (event) => chooseBaseLayer(event.target.value));
+  const trailsToggle = $('officialTrailsToggle');
+  trailsToggle.checked = localStorage.getItem('rutas-senderismo.official-trails') === 'true';
+  officialTrails.setVisible(trailsToggle.checked);
+  trailsToggle.addEventListener('change', () => {
+    officialTrails.setVisible(trailsToggle.checked);
+    localStorage.setItem('rutas-senderismo.official-trails', String(trailsToggle.checked));
+  });
   $('manualMode').addEventListener('click', () => setMode('manual'));
   $('autoMode').addEventListener('click', () => setMode('auto'));
   $('waypointMode').addEventListener('click', () => setMode('waypoint'));
