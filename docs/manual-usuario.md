@@ -45,7 +45,7 @@ Si el resultado no sigue el camino que quieres, ajusta los puntos, añade un pun
 3. Usa **Deshacer punto** si quieres retirar el último punto.
 4. Pulsa **Guardar tramo** para añadirlo al proyecto.
 
-Cada tramo se gestiona por separado. En su fila puedes cambiar el color, ocultarlo temporalmente, cambiarle el nombre, exportarlo individualmente como GPX, moverlo arriba o abajo y eliminarlo. **Deshacer** y **Rehacer** permiten revertir cambios recientes.
+Cada tramo se gestiona por separado. En su fila puedes centrar el mapa en su trazado, cambiar el color, ocultarlo temporalmente, cambiarle el nombre, exportarlo individualmente como GPX, moverlo arriba o abajo y eliminarlo. El botón de centrar está disponible también para los tramos importados, por lo que puedes localizarlos en el mapa aunque la vista esté en otra zona. **Deshacer** y **Rehacer** permiten revertir cambios recientes.
 
 Puedes dibujar un tramo manual para completar una ruta automática o representar un camino que falte en los datos de OpenStreetMap. La aplicación no conecta por su cuenta dos extremos separados.
 
