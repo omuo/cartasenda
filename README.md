@@ -16,6 +16,12 @@ Aplicación web estática para planificar rutas de senderismo. El proyecto está
 - Guardado del proyecto en el navegador y exportación/importación de una copia JSON.
 - Interfaz adaptable a escritorio y móvil.
 
+## Mapas vectoriales
+
+La opción **IGN · Mapa vectorial topográfico** se conecta al servicio en línea de teselas vectoriales del IGN/CNIG. No es un archivo que tengas que localizar en tu ordenador: el navegador solicita las teselas al servicio cartográfico y las dibuja al hacer zoom.
+
+La carga de mapas locales es independiente. Para esta versión admite GeoJSON y KML. Si los datos que quieres usar están en GeoPackage (.gpkg) o Shapefile (.shp), ábrelos en QGIS y expórtalos como GeoJSON con CRS EPSG:4326. Recorta antes el área si el fichero es grande.
+
 ## Alcance y límites
 
 - Los mapas completos de Viajeros Fisgones, TopoHispania, TopoMadrid y Topo Guadarrama no están incluidos en el repositorio ni en la web publicada.
