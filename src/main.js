@@ -94,6 +94,7 @@ const routeLayer = new VectorLayer({
   source: routeSource,
   zIndex: 30,
   style: (feature) => {
+    if (feature.get('visible') === false) return undefined;
     const color = feature.get('color') || '#db5b37';
     return new Style({
       stroke: new Stroke({ color, width: 5, lineCap: 'round', lineJoin: 'round' }),
@@ -138,6 +139,10 @@ const state = {
 let toastTimer;
 let dbPromise;
 let toastQueue = Promise.resolve();
+let undoStack = [];
+let redoStack = [];
+let lastHistorySnapshot = null;
+let applyingHistory = false;
 
 function showToast(message, kind = 'info') {
   toastQueue = toastQueue.then(() => new Promise((resolve) => {
@@ -172,11 +177,89 @@ function formatDistance(meters) {
   return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
+function segmentElevationStats(segment) {
+  const values = Array.isArray(segment.elevation) && segment.elevation.length
+    ? segment.elevation.filter(Number.isFinite)
+    : (segment.coordinates || []).map((coordinate) => coordinate[2]).filter(Number.isFinite);
+  if (values.length < 2) return null;
+  let ascent = 0;
+  let descent = 0;
+  for (let index = 1; index < values.length; index += 1) {
+    const difference = values[index] - values[index - 1];
+    if (difference > 0) ascent += difference;
+    else descent -= difference;
+  }
+  return { ascent: Math.round(ascent), descent: Math.round(descent) };
+}
+
+function ensureHistoryControls(list) {
+  if ($('undoProjectChange')) return;
+  const controls = document.createElement('div');
+  controls.className = 'inline-actions history-controls';
+  const undo = document.createElement('button');
+  undo.id = 'undoProjectChange';
+  undo.type = 'button';
+  undo.className = 'button button-outline';
+  undo.textContent = 'Deshacer';
+  undo.addEventListener('click', undoProjectChange);
+  const redo = document.createElement('button');
+  redo.id = 'redoProjectChange';
+  redo.type = 'button';
+  redo.className = 'button button-outline';
+  redo.textContent = 'Rehacer';
+  redo.addEventListener('click', redoProjectChange);
+  controls.append(undo, redo);
+  list.before(controls);
+}
+
 function coordsToText([lon, lat]) {
   return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
 }
 
+function projectSnapshot() {
+  return JSON.stringify({ segments: state.segments, waypoints: state.waypoints });
+}
+
+function updateHistoryButtons() {
+  const undo = $('undoProjectChange');
+  const redo = $('redoProjectChange');
+  if (undo) undo.disabled = undoStack.length === 0;
+  if (redo) redo.disabled = redoStack.length === 0;
+}
+
+function applyProjectSnapshot(snapshot) {
+  const project = JSON.parse(snapshot);
+  state.segments = project.segments || [];
+  state.waypoints = project.waypoints || [];
+  applyingHistory = true;
+  saveLocalState();
+  applyingHistory = false;
+  syncMapFeatures();
+  updateHistoryButtons();
+}
+
+function undoProjectChange() {
+  if (!undoStack.length) return;
+  redoStack.push(projectSnapshot());
+  applyProjectSnapshot(undoStack.pop());
+  showToast('Cambio deshecho.', 'success');
+}
+
+function redoProjectChange() {
+  if (!redoStack.length) return;
+  undoStack.push(projectSnapshot());
+  applyProjectSnapshot(redoStack.pop());
+  showToast('Cambio rehecho.', 'success');
+}
+
 function saveLocalState() {
+  const snapshot = projectSnapshot();
+  if (!applyingHistory && lastHistorySnapshot !== null && snapshot !== lastHistorySnapshot) {
+    undoStack.push(lastHistorySnapshot);
+    if (undoStack.length > 50) undoStack.shift();
+    redoStack = [];
+  }
+  lastHistorySnapshot = snapshot;
   const payload = {
     version: 1,
     segments: state.segments,
@@ -188,6 +271,7 @@ function saveLocalState() {
   } catch (error) {
     showToast('No se pudo guardar en el navegador. Exporta el proyecto como copia de seguridad.', 'error');
   }
+  updateHistoryButtons();
 }
 
 function loadLocalState() {
@@ -208,7 +292,7 @@ function syncMapFeatures() {
   for (const segment of state.segments) {
     if (!Array.isArray(segment.coordinates) || segment.coordinates.length < 2) continue;
     const feature = new Feature({ geometry: new LineString(segment.coordinates.map((coord) => fromLonLat(coord))) });
-    feature.setProperties({ id: segment.id, name: segment.name, method: segment.method, color: segment.color || '#db5b37' });
+    feature.setProperties({ id: segment.id, name: segment.name, method: segment.method, color: segment.color || '#db5b37', visible: segment.visible !== false });
     routeSource.addFeature(feature);
   }
   for (const waypoint of state.waypoints) {
@@ -223,6 +307,8 @@ function syncMapFeatures() {
 
 function renderLists() {
   const list = $('segmentsList');
+  ensureHistoryControls(list);
+  updateHistoryButtons();
   $('segmentCount').textContent = String(state.segments.length);
   $('waypointCount').textContent = String(state.waypoints.length);
   const total = state.segments.reduce((sum, segment) => sum + distanceMeters(segment.coordinates), 0);
@@ -258,8 +344,49 @@ function renderLists() {
       const name = document.createElement('strong');
       name.textContent = segment.name || `Tramo ${index + 1}`;
       const meta = document.createElement('small');
-      meta.textContent = `${segment.method === 'automatic' ? 'Automático' : segment.method === 'imported' ? 'Importado' : 'Manual'} · ${formatDistance(distanceMeters(segment.coordinates))}`;
+      const elevation = segmentElevationStats(segment);
+      const elevationText = elevation ? ` · +${elevation.ascent} / −${elevation.descent} m` : '';
+      meta.textContent = `${segment.method === 'automatic' ? 'Automático' : segment.method === 'imported' ? 'Importado' : 'Manual'} · ${formatDistance(distanceMeters(segment.coordinates))}${elevationText}`;
       text.append(name, meta);
+      const visibility = document.createElement('button');
+      visibility.className = 'icon-button';
+      visibility.type = 'button';
+      visibility.textContent = segment.visible === false ? '○' : '◉';
+      visibility.setAttribute('aria-label', segment.visible === false ? `Mostrar ${name.textContent}` : `Ocultar ${name.textContent}`);
+      visibility.setAttribute('aria-pressed', String(segment.visible !== false));
+      visibility.title = segment.visible === false ? 'Mostrar tramo en el mapa' : 'Ocultar tramo en el mapa';
+      visibility.addEventListener('click', () => {
+        segment.visible = segment.visible === false;
+        const feature = routeSource.getFeatures().find((candidate) => candidate.get('id') === segment.id);
+        if (feature) { feature.set('visible', segment.visible); routeLayer.changed(); }
+        saveLocalState();
+        renderLists();
+      });
+
+      const rename = document.createElement('button');
+      rename.className = 'icon-button';
+      rename.type = 'button';
+      rename.textContent = '✎';
+      rename.setAttribute('aria-label', `Renombrar ${name.textContent}`);
+      rename.title = 'Renombrar tramo';
+      rename.addEventListener('click', () => {
+        const updated = window.prompt('Nombre del tramo', segment.name || `Tramo ${index + 1}`);
+        if (updated === null || !updated.trim()) return;
+        segment.name = updated.trim();
+        const feature = routeSource.getFeatures().find((candidate) => candidate.get('id') === segment.id);
+        if (feature) feature.set('name', segment.name);
+        saveLocalState();
+        renderLists();
+      });
+
+      const exportOne = document.createElement('button');
+      exportOne.className = 'icon-button';
+      exportOne.type = 'button';
+      exportOne.textContent = '⇩';
+      exportOne.setAttribute('aria-label', `Exportar ${name.textContent} como GPX`);
+      exportOne.title = 'Exportar este tramo como GPX';
+      exportOne.addEventListener('click', () => exportGpx([segment], [], segment.name || `Tramo ${index + 1}`));
+
       const up = document.createElement('button');
       up.className = 'icon-button order-button';
       up.type = 'button';
@@ -284,7 +411,7 @@ function renderLists() {
         saveLocalState();
         syncMapFeatures();
       });
-      row.append(swatch, text, colorPicker, up, down, remove);
+      row.append(swatch, text, visibility, rename, colorPicker, up, down, exportOne, remove);
       list.append(row);
     });
   }
@@ -619,25 +746,26 @@ function downloadFile(filename, content, mimeType) {
   setTimeout(() => URL.revokeObjectURL(url), 1200);
 }
 
-function exportGpx() {
-  if (!state.segments.length && !state.waypoints.length) {
+function exportGpx(segments = state.segments, waypoints = state.waypoints, title = 'Ruta de senderismo') {
+  if (!segments.length && !waypoints.length) {
     showToast('No hay rutas ni puntos para exportar.', 'error');
     return;
   }
-  const gaps = state.segments.slice(1).filter((segment, index) => {
-    const previous = state.segments[index].coordinates.at(-1);
+  const gaps = segments.slice(1).filter((segment, index) => {
+    const previous = segments[index].coordinates.at(-1);
     return distanceMeters([previous, segment.coordinates[0]]) > 25;
   }).length;
   if (gaps) {
-    setNotice(`Se exportará un track ordenado con ${state.segments.length} tramo(s); hay ${gaps} hueco(s) y no se inventará una línea para unirlos.`, 'warning');
-  } else {
-    setNotice('Tramos unidos en el orden de la lista. Los tramos originales siguen editables aquí.', 'success');
+    setNotice(`Se exportará un track con ${segments.length} tramo(s); hay ${gaps} hueco(s) y no se inventará una línea para unirlos.`, 'warning');
+  } else if (segments.length > 1) {
+    setNotice('Tramos exportados en el orden de la lista. No se inventan líneas para unirlos.', 'success');
   }
   const escapeXml = (value) => String(value ?? '').replace(/[<>&"']/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char]);
-  const waypointsXml = state.waypoints.map((point) => `<wpt lat="${point.coordinates[1]}" lon="${point.coordinates[0]}"><name>${escapeXml(point.name)}</name><type>${escapeXml(point.kind || 'Punto de interés')}</type></wpt>`).join('');
-  const segmentsXml = state.segments.map((segment) => `<trkseg>${segment.coordinates.map(([lon, lat, elevation]) => `<trkpt lat="${lat}" lon="${lon}">${Number.isFinite(elevation) ? `<ele>${elevation}</ele>` : ''}</trkpt>`).join('')}</trkseg>`).join('');
-  const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Rutas de senderismo" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>Ruta de senderismo</name><time>${new Date().toISOString()}</time></metadata>${waypointsXml}${state.segments.length ? `<trk><name>Ruta de senderismo</name>${segmentsXml}</trk>` : ''}</gpx>`;
-  downloadFile('ruta-senderismo.gpx', xml, 'application/gpx+xml;charset=utf-8');
+  const waypointsXml = waypoints.map((point) => `<wpt lat="${point.coordinates[1]}" lon="${point.coordinates[0]}"><name>${escapeXml(point.name)}</name><type>${escapeXml(point.kind || 'Punto de interés')}</type></wpt>`).join('');
+  const segmentsXml = segments.map((segment) => `<trkseg>${segment.coordinates.map(([lon, lat, elevation]) => `<trkpt lat="${lat}" lon="${lon}">${Number.isFinite(elevation) ? `<ele>${elevation}</ele>` : ''}</trkpt>`).join('')}</trkseg>`).join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Rutas de senderismo" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>${escapeXml(title)}</name><time>${new Date().toISOString()}</time></metadata>${waypointsXml}${segments.length ? `<trk><name>${escapeXml(title)}</name>${segmentsXml}</trk>` : ''}</gpx>`;
+  const filename = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'ruta';
+  downloadFile(`${filename}.gpx`, xml, 'application/gpx+xml;charset=utf-8');
 }
 
 function exportProject() {
@@ -796,6 +924,18 @@ function bindEvents() {
   $('openProject').addEventListener('click', () => $('projectFileInput').click());
   $('projectFileInput').addEventListener('change', (event) => { const [file] = event.target.files; if (file) importProject(file); event.target.value = ''; });
   $('exportGpx').addEventListener('click', exportGpx);
+  document.addEventListener('keydown', (event) => {
+    const target = event.target;
+    if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+    if (!(event.ctrlKey || event.metaKey)) return;
+    if (event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) redoProjectChange(); else undoProjectChange();
+    } else if (event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      redoProjectChange();
+    }
+  });
   $('addServiceToggle').addEventListener('click', () => $('serviceForm').classList.toggle('hidden'));
   $('serviceType').addEventListener('change', (event) => $('wmsLayerField').classList.toggle('hidden', event.target.value !== 'wms'));
   $('addService').addEventListener('click', addCustomService);
@@ -842,6 +982,7 @@ function checkProjectContinuityAfterChange() {
 }
 
 loadLocalState();
+lastHistorySnapshot = projectSnapshot();
 syncMapFeatures();
 bindEvents();
 restoreLocalMaps();
