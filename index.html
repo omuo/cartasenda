@@ -75,11 +75,8 @@
               </div>
             </div>
             <div id="autoControls" class="tool-controls hidden">
-              <p class="microcopy">Marca dos o más puntos para calcular el recorrido y comparar los motores disponibles.</p>
-              <label class="field-label" for="routeEngine">Motor de cálculo</label>
-              <select id="routeEngine" class="control"><option value="cartociudad">CartoCiudad · a pie (prueba)</option><option value="brouter">BRouter · senderismo OSM</option></select>
-              <p id="routeEngineNotice" class="microcopy">CartoCiudad usa su red viaria y el modo a pie; el perfil de BRouter no se aplica.</p>
-              <label id="routeProfileLabel" class="field-label" for="routeProfile">Perfil de senderismo (BRouter)</label>
+              <p class="microcopy">Marca dos o más puntos. BRouter calculará el recorrido por caminos de OpenStreetMap con el perfil de senderismo.</p>
+              <label class="field-label" for="routeProfile">Perfil de senderismo</label>
               <select id="routeProfile" class="control"><option value="trekking">Senderismo</option><option value="trekking-ignore-cr">Senderismo · sin priorizar grandes rutas</option></select>
               <div class="inline-actions">
                 <button id="undoAutoPoint" class="button button-outline" type="button">Quitar último</button>
@@ -126,13 +123,13 @@
             <canvas id="elevationProfile" height="92" aria-label="Perfil de elevación"></canvas>
             <p id="profileMessage" class="microcopy">Se mostrará cuando el recorrido incluya datos de altitud.</p>
           </section>
-          <p class="privacy-note">Tus rutas y mapas locales se guardan en este navegador. El cálculo automático consulta el motor externo que selecciones: CartoCiudad o BRouter. Comprueba siempre los caminos y las restricciones sobre el terreno.</p>
+          <p class="privacy-note">Tus rutas y mapas locales se guardan en este navegador. El cálculo automático envía los puntos seleccionados a BRouter. Comprueba siempre los caminos y las restricciones sobre el terreno.</p>
         </aside>
 
         <section class="map-panel" aria-label="Mapa de planificación">
           <div class="map-topline"><div><strong id="mapTitle">Mapa Topográfico Nacional</strong><span id="mapSubtitle">IGN · España</span></div><div class="map-tools"><label class="sr-only" for="coordinateSearch">Centrar mapa en coordenadas</label><input id="coordinateSearch" class="coordinate-input" type="text" placeholder="Latitud, longitud" /><button id="goToCoordinate" class="button button-outline" type="button">Ir</button></div></div>
           <div id="map" class="map-canvas" role="application" aria-label="Mapa interactivo. Usa las herramientas laterales para dibujar rutas y puntos."></div>
-          <div class="map-footer"><span id="cursorCoordinates">Mueve el cursor sobre el mapa para ver las coordenadas</span><span id="mapAttribution">Cartografía © IGN/CNIG · Caminos © OpenStreetMap · CartoCiudad CC BY 4.0</span></div>
+          <div class="map-footer"><span id="cursorCoordinates">Mueve el cursor sobre el mapa para ver las coordenadas</span><span id="mapAttribution">Cartografía © IGN/CNIG · Caminos © OpenStreetMap</span></div>
           <div id="toast" class="toast" role="status" aria-live="polite"></div>
         </section>
       </main>
