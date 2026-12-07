@@ -37,6 +37,7 @@
               <option value="pnoa">IGN · PNOA Máxima Actualidad</option>
               <option value="vector">IGN · Mapa vectorial topográfico</option>
             </select>
+            <p class="microcopy">El mapa vectorial del IGN/CNIG se carga por Internet. Representa caminos, carreteras y topónimos como elementos dibujados, no como una ortofoto. No necesitas descargarlo.</p>
             <div class="inline-actions">
               <button id="locateMe" class="button button-outline" type="button">Mi ubicación</button>
               <button id="addServiceToggle" class="button button-outline" type="button">Añadir servicio</button>
@@ -110,7 +111,8 @@
               <button id="importRoute" class="button button-outline button-full" type="button">Importar ruta o track</button>
               <button id="importMap" class="button button-outline button-full" type="button">Cargar mapa vectorial local</button>
             </div>
-            <p class="microcopy">Rutas: GPX, KML y GeoJSON. Mapas locales: GeoJSON y KML en esta versión. Los archivos permanecen en este navegador.</p>
+            <p class="microcopy">Rutas: GPX, KML y GeoJSON. Mapas locales: GeoJSON (.geojson/.json) y KML (.kml), guardados en este navegador.</p>
+            <p class="microcopy">Si tu mapa está en GeoPackage (.gpkg) o Shapefile (.shp), expórtalo desde QGIS: clic derecho en la capa → Exportar → Guardar objetos como… → GeoJSON y CRS EPSG:4326. Para archivos grandes, recorta primero la zona que necesitas. Límite local: 100 MB.</p>
             <div id="localMapsList" class="local-map-list"></div>
           </section>
 
