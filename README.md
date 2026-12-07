@@ -1,10 +1,11 @@
 # Rutas de senderismo
 
-Aplicación web estática para planificar rutas de senderismo. El proyecto está preparado para publicarse en GitHub Pages; no necesita servidor propio ni contiene mapas de terceros.
+Aplicación web estática para planificar rutas de senderismo. El proyecto está preparado para publicarse en GitHub Pages; no necesita servidor propio ni incluye teselas cartográficas en el repositorio.
 
 ## Funciones de esta primera versión
 
-- Cartografía en línea del IGN/CNIG: Mapa Topográfico Nacional ráster, PNOA Máxima Actualidad y Mapa Ciudadano vectorial.
+- Cartografía en línea del IGN/CNIG: Mapa Topográfico Nacional ráster, PNOA Máxima Actualidad y topográfico vectorial.
+- Mapa vectorial alternativo de OpenStreetMap servido por OpenFreeMap.
 - Cálculo de rutas entre dos o más puntos mediante BRouter, con perfil de senderismo y datos de caminos de OpenStreetMap.
 - Dibujo manual, guardado y eliminación de tramos independientes.
 - Reordenación de tramos y exportación conjunta como un track GPX con segmentos separados; no se dibujan conexiones falsas cuando queda un hueco.
@@ -18,7 +19,7 @@ Aplicación web estática para planificar rutas de senderismo. El proyecto está
 
 ## Mapas vectoriales
 
-La opción **IGN · Mapa vectorial topográfico** se conecta al servicio en línea de teselas vectoriales del IGN/CNIG. No es un archivo que tengas que localizar en tu ordenador: el navegador solicita las teselas al servicio cartográfico y las dibuja al hacer zoom.
+La opción **IGN · Mapa vectorial topográfico** se conecta al servicio en línea del IGN/CNIG y dibuja su cartografía topográfica vectorial. También está disponible **OpenStreetMap · Mapa vectorial de caminos**, servido por OpenFreeMap y basado en datos de OpenStreetMap. Son capas en línea: no hace falta buscar archivos en el ordenador.
 
 La carga de mapas locales es independiente. Para esta versión admite GeoJSON y KML. Si los datos que quieres usar están en GeoPackage (.gpkg) o Shapefile (.shp), ábrelos en QGIS y expórtalos como GeoJSON con CRS EPSG:4326. Recorta antes el área si el fichero es grande.
 
@@ -54,8 +55,7 @@ El flujo `.github/workflows/pages.yml` construye la aplicación y despliega `dis
 
 ## Fuentes cartográficas y atribución
 
-- IGN/CNIG: Mapa Topográfico Nacional, PNOA y Mapa Ciudadano.
-- PNOA: ortofotografía de máxima actualidad según disponibilidad territorial.
-- OpenStreetMap: datos utilizados por el servicio de cálculo BRouter.
+- IGN/CNIG: Mapa Topográfico Nacional, PNOA y mapa vectorial topográfico.
+- OpenStreetMap: datos del mapa vectorial y del servicio de cálculo BRouter, servidos por OpenFreeMap para la cartografía vectorial.
 
 Los servicios conservan sus condiciones de acceso y atribución. No se copian sus teselas al repositorio.
