@@ -1351,7 +1351,25 @@ lastHistorySnapshot = projectSnapshot();
 syncMapFeatures();
 bindEvents();
 restoreLocalMaps();
-window.addEventListener('resize', drawElevationProfile);
+
+function refreshMapSize() {
+  requestAnimationFrame(() => {
+    map.updateSize();
+    map.render();
+  });
+}
+
+if (typeof ResizeObserver === 'function') {
+  const mapResizeObserver = new ResizeObserver(refreshMapSize);
+  mapResizeObserver.observe(mapElement);
+}
+
+window.addEventListener('resize', () => {
+  refreshMapSize();
+  drawElevationProfile();
+}, { passive: true });
+window.addEventListener('orientationchange', refreshMapSize, { passive: true });
+requestAnimationFrame(() => requestAnimationFrame(refreshMapSize));
 window.addEventListener('beforeunload', saveLocalState);
 
 // Re-evaluate continuity when the user has combined multiple independently edited segments.
