@@ -1,0 +1,811 @@
+import 'ol/ol.css';
+import './style.css';
+
+import Map from 'ol/Map.js';
+import View from 'ol/View.js';
+import Feature from 'ol/Feature.js';
+import TileLayer from 'ol/layer/Tile.js';
+import VectorLayer from 'ol/layer/Vector.js';
+import LayerGroup from 'ol/layer/Group.js';
+import XYZ from 'ol/source/XYZ.js';
+import TileWMS from 'ol/source/TileWMS.js';
+import VectorSource from 'ol/source/Vector.js';
+import GeoJSON from 'ol/format/GeoJSON.js';
+import GPX from 'ol/format/GPX.js';
+import KML from 'ol/format/KML.js';
+import Point from 'ol/geom/Point.js';
+import LineString from 'ol/geom/LineString.js';
+import { fromLonLat, toLonLat } from 'ol/proj.js';
+import { getLength } from 'ol/sphere.js';
+import { Style, Stroke, Fill, Circle as CircleStyle, Text } from 'ol/style.js';
+import { apply } from 'ol-mapbox-style';
+
+const STORAGE_KEY = 'rutas-senderismo.project.v1';
+const MAP_DB = 'rutas-senderismo-local-maps';
+const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) / CNIG';
+const VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo.json';
+const ROUTER_URL = 'https://brouter.de/brouter';
+
+const $ = (id) => document.getElementById(id);
+const mapElement = $('map');
+const toastElement = $('toast');
+
+const baseLayers = {
+  mtn: new TileLayer({
+    source: new XYZ({
+      url: 'https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{-y}.jpeg',
+      attributions: IGN_ATTRIBUTION,
+      maxZoom: 20,
+      crossOrigin: 'anonymous'
+    }),
+    visible: true,
+    properties: { title: 'Mapa Topográfico Nacional' }
+  }),
+  pnoa: new TileLayer({
+    source: new XYZ({
+      url: 'https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg',
+      attributions: 'Ortoimágenes: © PNOA / IGN-CNIG',
+      maxZoom: 19,
+      crossOrigin: 'anonymous'
+    }),
+    visible: false,
+    properties: { title: 'PNOA Máxima Actualidad' }
+  }),
+  vector: new LayerGroup({ visible: false, properties: { title: 'Mapa vectorial topográfico' } })
+};
+
+const routeSource = new VectorSource();
+const waypointSource = new VectorSource();
+const previewSource = new VectorSource();
+const importedMapLayers = new globalThis.Map();
+
+const routeLayer = new VectorLayer({
+  source: routeSource,
+  zIndex: 30,
+  style: (feature) => {
+    const color = feature.get('color') || '#db5b37';
+    return new Style({
+      stroke: new Stroke({ color, width: 5, lineCap: 'round', lineJoin: 'round' }),
+      text: new Text({ text: feature.get('name') || '', placement: 'line', fill: new Fill({ color: '#202720' }), stroke: new Stroke({ color: '#fff', width: 3 }), font: '600 12px system-ui' })
+    });
+  }
+});
+
+const previewLayer = new VectorLayer({
+  source: previewSource,
+  zIndex: 35,
+  style: new Style({ stroke: new Stroke({ color: '#183b34', width: 4, lineDash: [8, 7] }) })
+});
+
+const waypointLayer = new VectorLayer({
+  source: waypointSource,
+  zIndex: 40,
+  style: (feature) => new Style({
+    image: new CircleStyle({ radius: 7, fill: new Fill({ color: '#e9a23b' }), stroke: new Stroke({ color: '#fff', width: 2 }) }),
+    text: new Text({ text: feature.get('name') || '', offsetY: -17, fill: new Fill({ color: '#26332d' }), stroke: new Stroke({ color: '#fff', width: 3 }), font: '600 12px system-ui' })
+  })
+});
+
+const map = new Map({
+  target: mapElement,
+  layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.vector, routeLayer, previewLayer, waypointLayer],
+  view: new View({ center: fromLonLat([-3.7, 40.3]), zoom: 7, minZoom: 3, maxZoom: 20 })
+});
+
+map.getViewport().addEventListener('contextmenu', (event) => event.preventDefault());
+
+const state = {
+  mode: 'manual',
+  segments: [],
+  waypoints: [],
+  manualPoints: [],
+  autoPoints: [],
+  localMaps: [],
+  customServices: []
+};
+
+let toastTimer;
+let dbPromise;
+let toastQueue = Promise.resolve();
+
+function showToast(message, kind = 'info') {
+  toastQueue = toastQueue.then(() => new Promise((resolve) => {
+    clearTimeout(toastTimer);
+    toastElement.textContent = message;
+    toastElement.className = `toast visible ${kind}`;
+    toastTimer = setTimeout(() => {
+      toastElement.className = 'toast';
+      resolve();
+    }, 3200);
+  }));
+}
+
+function setNotice(message = '', kind = 'info') {
+  const el = $('routeNotice');
+  el.textContent = message;
+  el.className = message ? `notice ${kind}` : 'notice hidden';
+}
+
+function safeText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+function distanceMeters(coords) {
+  if (!coords || coords.length < 2) return 0;
+  const geometry = new LineString(coords.map((coord) => fromLonLat(coord)));
+  return getLength(geometry, { projection: 'EPSG:3857' });
+}
+
+function formatDistance(meters) {
+  if (meters < 1000) return `${Math.round(meters)} m`;
+  return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
+}
+
+function coordsToText([lon, lat]) {
+  return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+}
+
+function saveLocalState() {
+  const payload = {
+    version: 1,
+    segments: state.segments,
+    waypoints: state.waypoints,
+    savedAt: new Date().toISOString()
+  };
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch (error) {
+    showToast('No se pudo guardar en el navegador. Exporta el proyecto como copia de seguridad.', 'error');
+  }
+}
+
+function loadLocalState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved?.version === 1) {
+      state.segments = Array.isArray(saved.segments) ? saved.segments : [];
+      state.waypoints = Array.isArray(saved.waypoints) ? saved.waypoints : [];
+    }
+  } catch {
+    showToast('No se pudo leer el proyecto guardado en este navegador.', 'error');
+  }
+}
+
+function syncMapFeatures() {
+  routeSource.clear();
+  waypointSource.clear();
+  for (const segment of state.segments) {
+    if (!Array.isArray(segment.coordinates) || segment.coordinates.length < 2) continue;
+    const feature = new Feature({ geometry: new LineString(segment.coordinates.map((coord) => fromLonLat(coord))) });
+    feature.setProperties({ id: segment.id, name: segment.name, method: segment.method, color: segment.color || '#db5b37' });
+    routeSource.addFeature(feature);
+  }
+  for (const waypoint of state.waypoints) {
+    const feature = new Feature({ geometry: new Point(fromLonLat(waypoint.coordinates)) });
+    feature.setProperties({ id: waypoint.id, name: waypoint.name, kind: waypoint.kind || 'Punto de interés' });
+    waypointSource.addFeature(feature);
+  }
+  drawPreview();
+  renderLists();
+  drawElevationProfile();
+}
+
+function renderLists() {
+  const list = $('segmentsList');
+  $('segmentCount').textContent = String(state.segments.length);
+  $('waypointCount').textContent = String(state.waypoints.length);
+  const total = state.segments.reduce((sum, segment) => sum + distanceMeters(segment.coordinates), 0);
+  $('totalDistance').textContent = formatDistance(total);
+
+  if (!state.segments.length) {
+    list.className = 'item-list empty-state';
+    list.textContent = 'Todavía no hay tramos. Dibuja uno o calcula una ruta.';
+  } else {
+    list.className = 'item-list';
+    list.replaceChildren();
+    state.segments.forEach((segment, index) => {
+      const row = document.createElement('div');
+      row.className = 'list-row';
+      const swatch = document.createElement('span');
+      swatch.className = 'route-swatch';
+      swatch.style.backgroundColor = segment.color || '#db5b37';
+      const text = document.createElement('span');
+      text.className = 'list-row-text';
+      const name = document.createElement('strong');
+      name.textContent = segment.name || `Tramo ${index + 1}`;
+      const meta = document.createElement('small');
+      meta.textContent = `${segment.method === 'automatic' ? 'Automático' : segment.method === 'imported' ? 'Importado' : 'Manual'} · ${formatDistance(distanceMeters(segment.coordinates))}`;
+      text.append(name, meta);
+      const up = document.createElement('button');
+      up.className = 'icon-button order-button';
+      up.type = 'button';
+      up.setAttribute('aria-label', `Mover ${name.textContent} arriba`);
+      up.textContent = '↑';
+      up.disabled = index === 0;
+      up.addEventListener('click', () => moveSegment(index, -1));
+      const down = document.createElement('button');
+      down.className = 'icon-button order-button';
+      down.type = 'button';
+      down.setAttribute('aria-label', `Mover ${name.textContent} abajo`);
+      down.textContent = '↓';
+      down.disabled = index === state.segments.length - 1;
+      down.addEventListener('click', () => moveSegment(index, 1));
+      const remove = document.createElement('button');
+      remove.className = 'icon-button';
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `Eliminar ${name.textContent}`);
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        state.segments.splice(index, 1);
+        saveLocalState();
+        syncMapFeatures();
+      });
+      row.append(swatch, text, up, down, remove);
+      list.append(row);
+    });
+  }
+
+  const waypointList = $('waypointsList');
+  if (!state.waypoints.length) {
+    waypointList.className = 'item-list empty-state';
+    waypointList.textContent = 'Aún no has añadido puntos.';
+  } else {
+    waypointList.className = 'item-list';
+    waypointList.replaceChildren();
+    state.waypoints.forEach((waypoint, index) => {
+      const row = document.createElement('div');
+      row.className = 'list-row waypoint-row';
+      const dot = document.createElement('span');
+      dot.className = 'waypoint-dot';
+      const text = document.createElement('span');
+      text.className = 'list-row-text';
+      const name = document.createElement('strong');
+      name.textContent = waypoint.name || `Punto ${index + 1}`;
+      const meta = document.createElement('small');
+      meta.textContent = coordsToText(waypoint.coordinates);
+      text.append(name, meta);
+      const remove = document.createElement('button');
+      remove.className = 'icon-button';
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `Eliminar ${name.textContent}`);
+      remove.textContent = '×';
+      remove.addEventListener('click', () => {
+        state.waypoints.splice(index, 1);
+        saveLocalState();
+        syncMapFeatures();
+      });
+      row.append(dot, text, remove);
+      waypointList.append(row);
+    });
+  }
+}
+
+function drawPreview() {
+  previewSource.clear();
+  const points = state.mode === 'auto' ? state.autoPoints : state.manualPoints;
+  if (points.length > 1) {
+    previewSource.addFeature(new Feature(new LineString(points.map((coord) => fromLonLat(coord)))));
+  }
+  const markerPoints = state.mode === 'auto' ? state.autoPoints : [];
+  markerPoints.forEach((coord, index) => {
+    const feature = new Feature(new Point(fromLonLat(coord)));
+    feature.set('label', index === 0 ? 'Inicio' : index === markerPoints.length - 1 ? 'Destino' : `Paso ${index}`);
+    feature.setStyle(new Style({
+      image: new CircleStyle({ radius: 8, fill: new Fill({ color: index === 0 ? '#3d8b63' : '#db5b37' }), stroke: new Stroke({ color: '#fff', width: 2 }) }),
+      text: new Text({ text: feature.get('label'), offsetY: -18, fill: new Fill({ color: '#172923' }), stroke: new Stroke({ color: '#fff', width: 3 }), font: '600 12px system-ui' })
+    }));
+    previewSource.addFeature(feature);
+  });
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  state.manualPoints = [];
+  state.autoPoints = [];
+  previewSource.clear();
+  for (const [id, value] of [['manualMode', 'manual'], ['autoMode', 'auto'], ['waypointMode', 'waypoint']]) {
+    const button = $(id);
+    const active = mode === value;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  }
+  $('manualControls').classList.toggle('hidden', mode !== 'manual');
+  $('autoControls').classList.toggle('hidden', mode !== 'auto');
+  $('waypointControls').classList.toggle('hidden', mode !== 'waypoint');
+  const cursors = { manual: 'crosshair', auto: 'crosshair', waypoint: 'copy', select: 'grab' };
+  mapElement.style.cursor = cursors[mode] || 'grab';
+  setNotice('');
+}
+
+function addWaypoint(coordinates, suppliedName = '') {
+  const input = $('waypointName');
+  const name = suppliedName || input.value.trim() || `Punto ${state.waypoints.length + 1}`;
+  state.waypoints.push({ id: crypto.randomUUID(), name, kind: 'Punto de interés', coordinates });
+  input.value = '';
+  saveLocalState();
+  syncMapFeatures();
+  showToast(`Añadido: ${name}`);
+}
+
+function moveSegment(index, offset) {
+  const target = index + offset;
+  if (target < 0 || target >= state.segments.length) return;
+  [state.segments[index], state.segments[target]] = [state.segments[target], state.segments[index]];
+  saveLocalState();
+  syncMapFeatures();
+}
+
+function finishManualSegment() {
+  if (state.manualPoints.length < 2) {
+    showToast('Marca al menos dos puntos para guardar un tramo.', 'error');
+    return;
+  }
+  const number = state.segments.length + 1;
+  state.segments.push({
+    id: crypto.randomUUID(),
+    name: `Tramo ${number}`,
+    method: 'manual',
+    color: '#db5b37',
+    coordinates: state.manualPoints
+  });
+  state.manualPoints = [];
+  saveLocalState();
+  syncMapFeatures();
+  setNotice('Tramo guardado. Puedes dibujar otro tramo para completar o modificar la ruta.', 'success');
+}
+
+function addAutoWaypoint(coordinates) {
+  state.autoPoints.push(coordinates);
+  drawPreview();
+  $('routeNotice').textContent = state.autoPoints.length < 2
+    ? 'Marca el destino en el mapa.'
+    : `${state.autoPoints.length} puntos marcados. Puedes añadir pasos intermedios o calcular.`;
+  $('routeNotice').className = 'notice info';
+}
+
+async function calculateAutoRoute() {
+  if (state.autoPoints.length < 2) {
+    showToast('Marca al menos el inicio y el destino.', 'error');
+    return;
+  }
+  const button = $('calculateRoute');
+  button.disabled = true;
+  button.textContent = 'Calculando…';
+  setNotice('Enviando los puntos a BRouter para calcular un recorrido por caminos.', 'info');
+  try {
+    const lonlats = state.autoPoints.map(([lon, lat]) => `${lon},${lat}`).join('|');
+    const params = new URLSearchParams({ lonlats, profile: $('routeProfile').value, alternativeidx: '0', format: 'geojson', trackname: 'Ruta senderismo' });
+    const response = await fetch(`${ROUTER_URL}?${params.toString()}`, { headers: { Accept: 'application/geo+json, application/json' }, signal: AbortSignal.timeout(60000) });
+    if (!response.ok) throw new Error(`BRouter respondió con HTTP ${response.status}`);
+    const geojson = await response.json();
+    const features = new GeoJSON().readFeatures(geojson, { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' });
+    const line = features.find((feature) => ['LineString', 'MultiLineString'].includes(feature.getGeometry()?.getType()));
+    if (!line) throw new Error('La respuesta no contiene un trazado de ruta reconocible.');
+    const geometry = line.getGeometry();
+    const projectedCoords = geometry.getType() === 'LineString' ? geometry.getCoordinates() : geometry.getCoordinates().flat();
+    const coordinates = projectedCoords.map((coord) => toLonLat(coord));
+    const total = state.segments.length + 1;
+    state.segments.push({
+      id: crypto.randomUUID(),
+      name: `Ruta automática ${total}`,
+      method: 'automatic',
+      color: '#287f70',
+      coordinates,
+      elevation: projectedCoords.map((coord) => coord[2]).filter(Number.isFinite)
+    });
+    state.autoPoints = [];
+    saveLocalState();
+    syncMapFeatures();
+    setNotice('Ruta calculada. BRouter usa datos de caminos de OpenStreetMap; comprueba el trazado y las restricciones sobre el terreno.', 'success');
+  } catch (error) {
+    const detail = error?.name === 'TimeoutError' ? 'La consulta ha tardado demasiado.' : error?.message || 'No se pudo conectar con BRouter.';
+    setNotice(`${detail} Puedes conservar los puntos y dibujar el tramo manualmente.`, 'error');
+    showToast('No se pudo calcular la ruta automática.', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Calcular ruta';
+  }
+}
+
+function renderImportedFeatures(features, label) {
+  let added = 0;
+  for (const feature of features) {
+    const geometry = feature.getGeometry();
+    if (!geometry) continue;
+    if (geometry.getType() === 'LineString' || geometry.getType() === 'MultiLineString') {
+      const lines = geometry.getType() === 'LineString' ? [geometry.getCoordinates()] : geometry.getCoordinates();
+      for (const line of lines) {
+        if (line.length < 2) continue;
+        const coordinates = line.map((coord) => toLonLat(coord));
+        state.segments.push({ id: crypto.randomUUID(), name: feature.get('name') || `${label} · tramo ${added + 1}`, method: 'imported', color: '#7368b5', coordinates });
+        added += 1;
+      }
+    } else if (geometry.getType() === 'Point') {
+      const coordinates = toLonLat(geometry.getCoordinates());
+      state.waypoints.push({ id: crypto.randomUUID(), name: feature.get('name') || `Punto importado ${state.waypoints.length + 1}`, kind: feature.get('type') || 'Importado', coordinates });
+    }
+  }
+  if (added) {
+    saveLocalState();
+    syncMapFeatures();
+    showToast(`Se importaron ${added} tramo(s) de ${label}.`, 'success');
+  } else {
+    showToast('El archivo no contenía líneas o puntos reconocibles.', 'error');
+  }
+}
+
+function readerFor(filename) {
+  const extension = filename.split('.').pop().toLowerCase();
+  if (extension === 'gpx') return new GPX();
+  if (extension === 'kml') return new KML({ extractStyles: false });
+  if (extension === 'geojson' || extension === 'json') return new GeoJSON();
+  throw new Error('Formato no admitido. Usa GPX, KML o GeoJSON.');
+}
+
+async function importRouteFile(file) {
+  try {
+    const text = await file.text();
+    const format = readerFor(file.name);
+    const features = format.readFeatures(text, { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' });
+    renderImportedFeatures(features, file.name.replace(/\.[^.]+$/, ''));
+  } catch (error) {
+    showToast(error.message || 'No se pudo leer el archivo.', 'error');
+  }
+}
+
+function openMapDb() {
+  if (!('indexedDB' in window)) return Promise.reject(new Error('Este navegador no dispone de almacenamiento local para mapas.'));
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open(MAP_DB, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('maps', { keyPath: 'id' });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  return dbPromise;
+}
+
+async function mapDbRequest(mode, operation) {
+  const db = await openMapDb();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('maps', mode);
+    const store = transaction.objectStore('maps');
+    const request = operation(store);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function addLocalMap(file, savedRecord = null) {
+  const id = savedRecord?.id || crypto.randomUUID();
+  const record = savedRecord || { id, name: file.name, type: file.name.split('.').pop().toLowerCase(), text: await file.text(), addedAt: new Date().toISOString() };
+  const format = record.type === 'kml' ? new KML({ extractStyles: false }) : new GeoJSON();
+  const features = format.readFeatures(record.text, { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:3857' });
+  const source = new VectorSource({ features });
+  const layer = new VectorLayer({
+    source,
+    zIndex: 12,
+    opacity: 0.88,
+    style: new Style({
+      stroke: new Stroke({ color: '#7655a5', width: 2.5 }),
+      fill: new Fill({ color: 'rgba(118,85,165,0.12)' }),
+      image: new CircleStyle({ radius: 5, fill: new Fill({ color: '#7655a5' }), stroke: new Stroke({ color: '#fff', width: 1.5 }) })
+    })
+  });
+  layer.set('localMapId', id);
+  layer.set('title', record.name);
+  map.addLayer(layer);
+  importedMapLayers.set(id, layer);
+  state.localMaps.push({ id, name: record.name, count: features.length });
+  if (!savedRecord) await mapDbRequest('readwrite', (store) => store.put(record));
+  renderLocalMaps();
+  if (features.length) map.getView().fit(source.getExtent(), { padding: [70, 70, 70, 70], maxZoom: 16, duration: 450 });
+}
+
+async function importMapFile(file) {
+  const extension = file.name.split('.').pop().toLowerCase();
+  if (!['geojson', 'json', 'kml'].includes(extension)) {
+    showToast('En esta versión se admiten mapas locales GeoJSON y KML. Garmin IMG, GeoPackage y MBTiles aún no se cargan.', 'error');
+    return;
+  }
+  if (file.size > 100 * 1024 * 1024) {
+    showToast('El archivo supera el límite local de 100 MB de esta versión.', 'error');
+    return;
+  }
+  try {
+    await addLocalMap(file);
+    showToast('Mapa cargado y guardado en este navegador.', 'success');
+  } catch (error) {
+    const message = error?.name === 'QuotaExceededError' ? 'El navegador no tiene espacio disponible para guardar este mapa.' : error.message;
+    showToast(message || 'No se pudo cargar el mapa.', 'error');
+  }
+}
+
+function renderLocalMaps() {
+  const container = $('localMapsList');
+  container.replaceChildren();
+  if (!state.localMaps.length) return;
+  for (const item of state.localMaps) {
+    const row = document.createElement('div');
+    row.className = 'local-map-item';
+    const name = document.createElement('span');
+    name.textContent = `${item.name} · ${item.count} elementos`;
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.checked = true;
+    toggle.setAttribute('aria-label', `Mostrar ${item.name}`);
+    toggle.addEventListener('change', () => importedMapLayers.get(item.id)?.setVisible(toggle.checked));
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'icon-button';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Quitar ${item.name}`);
+    remove.addEventListener('click', async () => {
+      const layer = importedMapLayers.get(item.id);
+      if (layer) map.removeLayer(layer);
+      importedMapLayers.delete(item.id);
+      state.localMaps = state.localMaps.filter((candidate) => candidate.id !== item.id);
+      try { await mapDbRequest('readwrite', (store) => store.delete(item.id)); } catch { /* The map is already removed from this session. */ }
+      renderLocalMaps();
+    });
+    row.append(name, toggle, remove);
+    container.append(row);
+  }
+}
+
+async function restoreLocalMaps() {
+  try {
+    const records = await mapDbRequest('readonly', (store) => store.getAll());
+    for (const record of records || []) {
+      try { await addLocalMap(null, record); } catch { /* Keep other stored layers available. */ }
+    }
+  } catch {
+    // The application remains usable for online maps and route files.
+  }
+}
+
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1200);
+}
+
+function exportGpx() {
+  if (!state.segments.length && !state.waypoints.length) {
+    showToast('No hay rutas ni puntos para exportar.', 'error');
+    return;
+  }
+  const gaps = state.segments.slice(1).filter((segment, index) => {
+    const previous = state.segments[index].coordinates.at(-1);
+    return distanceMeters([previous, segment.coordinates[0]]) > 25;
+  }).length;
+  if (gaps) {
+    setNotice(`Se exportará un track ordenado con ${state.segments.length} tramo(s); hay ${gaps} hueco(s) y no se inventará una línea para unirlos.`, 'warning');
+  } else {
+    setNotice('Tramos unidos en el orden de la lista. Los tramos originales siguen editables aquí.', 'success');
+  }
+  const escapeXml = (value) => String(value ?? '').replace(/[<>&"']/g, (char) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' })[char]);
+  const waypointsXml = state.waypoints.map((point) => `<wpt lat="${point.coordinates[1]}" lon="${point.coordinates[0]}"><name>${escapeXml(point.name)}</name><type>${escapeXml(point.kind || 'Punto de interés')}</type></wpt>`).join('');
+  const segmentsXml = state.segments.map((segment) => `<trkseg>${segment.coordinates.map(([lon, lat, elevation]) => `<trkpt lat="${lat}" lon="${lon}">${Number.isFinite(elevation) ? `<ele>${elevation}</ele>` : ''}</trkpt>`).join('')}</trkseg>`).join('');
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Rutas de senderismo" xmlns="http://www.topografix.com/GPX/1/1"><metadata><name>Ruta de senderismo</name><time>${new Date().toISOString()}</time></metadata>${waypointsXml}${state.segments.length ? `<trk><name>Ruta de senderismo</name>${segmentsXml}</trk>` : ''}</gpx>`;
+  downloadFile('ruta-senderismo.gpx', xml, 'application/gpx+xml;charset=utf-8');
+}
+
+function exportProject() {
+  const payload = { format: 'rutas-senderismo-project', version: 1, exportedAt: new Date().toISOString(), segments: state.segments, waypoints: state.waypoints };
+  downloadFile('proyecto-senderismo.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+}
+
+async function importProject(file) {
+  try {
+    const project = JSON.parse(await file.text());
+    if (project?.format !== 'rutas-senderismo-project' || project.version !== 1 || !Array.isArray(project.segments)) {
+      throw new Error('El archivo no es un proyecto compatible.');
+    }
+    state.segments = project.segments;
+    state.waypoints = Array.isArray(project.waypoints) ? project.waypoints : [];
+    saveLocalState();
+    syncMapFeatures();
+    showToast('Proyecto abierto.', 'success');
+  } catch (error) {
+    showToast(error.message || 'No se pudo abrir el proyecto.', 'error');
+  }
+}
+
+function checkSegmentContinuity() {
+  if (state.segments.length < 2) return;
+  let gaps = 0;
+  for (let i = 1; i < state.segments.length; i += 1) {
+    const previous = state.segments[i - 1].coordinates.at(-1);
+    const next = state.segments[i].coordinates[0];
+    if (distanceMeters([previous, next]) > 25) gaps += 1;
+  }
+  if (gaps) {
+    setNotice(`Hay ${gaps} separación(es) mayores de 25 m entre tramos. El GPX conservará cada tramo por separado.`, 'warning');
+  } else {
+    setNotice('Los tramos están conectados o sus extremos están a menos de 25 m.', 'success');
+  }
+}
+
+function drawElevationProfile() {
+  const canvas = $('elevationProfile');
+  const ctx = canvas.getContext('2d');
+  const width = canvas.clientWidth || 280;
+  const height = 92;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = width * ratio;
+  canvas.height = height * ratio;
+  canvas.style.height = `${height}px`;
+  ctx.scale(ratio, ratio);
+  ctx.clearRect(0, 0, width, height);
+  const elevations = state.segments.flatMap((segment) => segment.elevation || []).filter(Number.isFinite);
+  if (elevations.length < 2) {
+    $('profileMessage').textContent = 'Se mostrará cuando el recorrido incluya datos de altitud.';
+    return;
+  }
+  $('profileMessage').textContent = `Altitud: ${Math.round(Math.min(...elevations))}–${Math.round(Math.max(...elevations))} m (datos del archivo o del servicio de rutas).`;
+  const min = Math.min(...elevations);
+  const max = Math.max(...elevations);
+  const span = Math.max(1, max - min);
+  ctx.beginPath();
+  elevations.forEach((value, index) => {
+    const x = (index / (elevations.length - 1)) * (width - 16) + 8;
+    const y = height - 12 - ((value - min) / span) * (height - 24);
+    if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#287f70';
+  ctx.stroke();
+}
+
+function chooseBaseLayer(value) {
+  baseLayers.mtn.setVisible(value === 'mtn');
+  baseLayers.pnoa.setVisible(value === 'pnoa');
+  baseLayers.vector.setVisible(value === 'vector');
+  const title = { mtn: 'Mapa Topográfico Nacional', pnoa: 'PNOA Máxima Actualidad', vector: 'Mapa vectorial topográfico' }[value];
+  $('mapTitle').textContent = title;
+  $('mapSubtitle').textContent = value === 'pnoa' ? 'Ortofoto oficial · cobertura por zonas' : 'IGN · España';
+}
+
+async function addCustomService() {
+  const type = $('serviceType').value;
+  const url = $('serviceUrl').value.trim();
+  if (!url.startsWith('https://')) {
+    showToast('Introduce una URL HTTPS válida.', 'error');
+    return;
+  }
+  let layer;
+  if (type === 'xyz') {
+    if (!url.includes('{z}') || !url.includes('{x}') || !url.includes('{y}')) {
+      showToast('La URL de teselas debe incluir {z}, {x} y {y}.', 'error');
+      return;
+    }
+    layer = new TileLayer({ source: new XYZ({ url, attributions: 'Capa externa', crossOrigin: 'anonymous' }), opacity: 0.8, zIndex: 15 });
+  } else {
+    const layerName = $('wmsLayer').value.trim();
+    if (!layerName) {
+      showToast('Indica el nombre exacto de la capa WMS.', 'error');
+      return;
+    }
+    layer = new TileLayer({ source: new TileWMS({ url, params: { LAYERS: layerName, TILED: true, VERSION: '1.3.0', FORMAT: 'image/png', TRANSPARENT: true }, crossOrigin: 'anonymous' }), opacity: 0.8, zIndex: 15 });
+  }
+  layer.set('title', 'Servicio añadido por el usuario');
+  map.addLayer(layer);
+  state.customServices.push(layer);
+  $('serviceUrl').value = '';
+  $('serviceForm').classList.add('hidden');
+  showToast('Capa añadida. Si no aparece, puede que el servicio no admita este tipo de conexión desde el navegador.', 'success');
+}
+
+function parseCoordinates(text) {
+  const values = text.split(/[;,\s]+/).map(Number).filter(Number.isFinite);
+  if (values.length < 2) return null;
+  let [lat, lon] = values;
+  if (Math.abs(lat) > 90 && Math.abs(lon) <= 90) [lat, lon] = [lon, lat];
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return [lon, lat];
+}
+
+function bindEvents() {
+  $('baseMap').addEventListener('change', (event) => chooseBaseLayer(event.target.value));
+  $('manualMode').addEventListener('click', () => setMode('manual'));
+  $('autoMode').addEventListener('click', () => setMode('auto'));
+  $('waypointMode').addEventListener('click', () => setMode('waypoint'));
+  $('finishMode').addEventListener('click', () => setMode('select'));
+  $('finishSegment').addEventListener('click', finishManualSegment);
+  $('undoPoint').addEventListener('click', () => { state.manualPoints.pop(); drawPreview(); });
+  $('undoAutoPoint').addEventListener('click', () => { state.autoPoints.pop(); drawPreview(); });
+  $('calculateRoute').addEventListener('click', calculateAutoRoute);
+  $('clearRoute').addEventListener('click', () => {
+    if (!state.segments.length && !state.waypoints.length && !state.manualPoints.length && !state.autoPoints.length) return;
+    if (!window.confirm('¿Borrar todos los tramos y puntos del proyecto actual?')) return;
+    state.segments = [];
+    state.waypoints = [];
+    state.manualPoints = [];
+    state.autoPoints = [];
+    saveLocalState();
+    syncMapFeatures();
+    setNotice('Recorrido borrado.', 'success');
+  });
+  $('importRoute').addEventListener('click', () => $('routeFileInput').click());
+  $('importMap').addEventListener('click', () => $('mapFileInput').click());
+  $('routeFileInput').addEventListener('change', (event) => { const [file] = event.target.files; if (file) importRouteFile(file); event.target.value = ''; });
+  $('mapFileInput').addEventListener('change', (event) => { const [file] = event.target.files; if (file) importMapFile(file); event.target.value = ''; });
+  $('saveProject').addEventListener('click', exportProject);
+  $('openProject').addEventListener('click', () => $('projectFileInput').click());
+  $('projectFileInput').addEventListener('change', (event) => { const [file] = event.target.files; if (file) importProject(file); event.target.value = ''; });
+  $('exportGpx').addEventListener('click', exportGpx);
+  $('addServiceToggle').addEventListener('click', () => $('serviceForm').classList.toggle('hidden'));
+  $('serviceType').addEventListener('change', (event) => $('wmsLayerField').classList.toggle('hidden', event.target.value !== 'wms'));
+  $('addService').addEventListener('click', addCustomService);
+  $('goToCoordinate').addEventListener('click', () => {
+    const coordinate = parseCoordinates($('coordinateSearch').value.trim());
+    if (!coordinate) { showToast('Escribe latitud y longitud decimal, por ejemplo 40.4, -3.7.', 'error'); return; }
+    map.getView().animate({ center: fromLonLat(coordinate), zoom: 15, duration: 450 });
+  });
+  $('coordinateSearch').addEventListener('keydown', (event) => { if (event.key === 'Enter') $('goToCoordinate').click(); });
+  $('locateMe').addEventListener('click', () => {
+    if (!navigator.geolocation) { showToast('Este navegador no ofrece geolocalización.', 'error'); return; }
+    navigator.geolocation.getCurrentPosition((position) => {
+      const coordinate = [position.coords.longitude, position.coords.latitude];
+      map.getView().animate({ center: fromLonLat(coordinate), zoom: 15, duration: 500 });
+    }, () => showToast('No se pudo obtener tu ubicación. Revisa el permiso del navegador.', 'error'), { enableHighAccuracy: true, timeout: 12000 });
+  });
+  map.on('singleclick', (event) => {
+    const coordinate = toLonLat(event.coordinate);
+    if (state.mode === 'manual') {
+      state.manualPoints.push(coordinate);
+      drawPreview();
+    } else if (state.mode === 'auto') {
+      addAutoWaypoint(coordinate);
+    } else if (state.mode === 'waypoint') {
+      addWaypoint(coordinate);
+    }
+  });
+  map.on('pointermove', (event) => {
+    if (event.dragging) return;
+    $('cursorCoordinates').textContent = coordsToText(toLonLat(map.getCoordinateFromPixel(event.pixel)));
+  });
+  for (const layer of [baseLayers.mtn, baseLayers.pnoa]) {
+    layer.getSource().on('tileloaderror', () => {
+      $('mapSubtitle').textContent = 'No se pudo cargar una tesela; comprueba la conexión o cambia de capa.';
+    });
+  }
+}
+
+async function initializeVectorBase() {
+  try {
+    await apply(baseLayers.vector, VECTOR_STYLE_URL);
+    baseLayers.vector.set('attributions', 'Mapa vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
+  } catch {
+    $('mapSubtitle').textContent = 'La capa vectorial del IGN no respondió; puedes usar MTN o PNOA.';
+    $('baseMap').querySelector('option[value="vector"]').textContent = 'IGN · Mapa vectorial (si está disponible)';
+  }
+}
+
+function checkProjectContinuityAfterChange() {
+  const last = state.segments.at(-1);
+  const previous = state.segments.at(-2);
+  if (!last || !previous) return;
+  if (distanceMeters([previous.coordinates.at(-1), last.coordinates[0]]) > 25) checkSegmentContinuity();
+}
+
+loadLocalState();
+syncMapFeatures();
+bindEvents();
+initializeVectorBase();
+restoreLocalMaps();
+window.addEventListener('resize', drawElevationProfile);
+window.addEventListener('beforeunload', saveLocalState);
+
+// Re-evaluate continuity when the user has combined multiple independently edited segments.
+const originalRenderLists = renderLists;
+renderLists = function renderListsWithContinuity() {
+  originalRenderLists();
+  checkProjectContinuityAfterChange();
+};
