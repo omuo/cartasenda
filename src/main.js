@@ -923,7 +923,7 @@ function bindEvents() {
   $('saveProject').addEventListener('click', exportProject);
   $('openProject').addEventListener('click', () => $('projectFileInput').click());
   $('projectFileInput').addEventListener('change', (event) => { const [file] = event.target.files; if (file) importProject(file); event.target.value = ''; });
-  $('exportGpx').addEventListener('click', exportGpx);
+  $('exportGpx').addEventListener('click', () => exportGpx());
   document.addEventListener('keydown', (event) => {
     const target = event.target;
     if (target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
