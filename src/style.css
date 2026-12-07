@@ -10,6 +10,7 @@
   --muted: #74817a;
   --line: #e2e8e3;
   --orange: #db5b37;
+  --sidebar-width: 350px;
 }
 
 * { box-sizing: border-box; }
@@ -38,7 +39,11 @@ button:disabled { cursor: wait; opacity: .65; }
 .inline-actions { display: flex; gap: 8px; margin-top: 10px; }
 .inline-actions > .button { flex: 1; }
 
-.workspace { flex: 1; display: grid; grid-template-columns: 350px minmax(0, 1fr); min-height: calc(100vh - 66px); }
+.workspace { flex: 1; display: grid; grid-template-columns: var(--sidebar-width) 8px minmax(0, 1fr); min-height: calc(100vh - 66px); }
+.sidebar-resizer { position: relative; z-index: 3; background: #f7f9f7; cursor: col-resize; touch-action: none; outline: none; }
+.sidebar-resizer::before { content: ""; position: absolute; inset: 0 3px; background: var(--line); transition: background .15s; }
+.sidebar-resizer:hover::before, .sidebar-resizer:focus-visible::before, .sidebar-resizer.dragging::before { background: #75a189; }
+.sidebar-resizer:focus-visible { outline: 2px solid #55866b; outline-offset: -2px; }
 .sidebar { background: #fff; border-right: 1px solid var(--line); padding: 20px 19px 26px; overflow-y: auto; max-height: calc(100vh - 66px); }
 .intro-card { padding: 3px 2px 17px; }
 .eyebrow { margin: 0 0 8px; color: #658173; font-size: 9px; font-weight: 800; letter-spacing: .15em; }
@@ -121,7 +126,7 @@ h1 { margin: 0; color: #1c3028; font-size: 23px; line-height: 1.15; letter-spaci
 .ol-attribution { right: 7px; bottom: 7px; max-width: calc(100% - 20px); font-size: 9px; }
 
 @media (max-width: 900px) {
-  .workspace { grid-template-columns: 315px minmax(0,1fr); }
+  .workspace { grid-template-columns: var(--sidebar-width) 8px minmax(0,1fr); }
   .sidebar { padding: 16px 14px 22px; }
   .topbar { padding: 0 14px; }
 }
@@ -131,6 +136,7 @@ h1 { margin: 0; color: #1c3028; font-size: 23px; line-height: 1.15; letter-spaci
   .top-actions { gap: 2px; }
   .top-actions .button { padding: 7px 8px; font-size: 10px; }
   .workspace { display: flex; flex-direction: column-reverse; min-height: calc(100vh - 58px); }
+  .sidebar-resizer { display: none; }
   .map-panel { min-height: 55vh; }
   .map-canvas { min-height: 48vh; }
   .sidebar { max-height: none; overflow: visible; border-right: 0; }
