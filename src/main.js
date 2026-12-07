@@ -67,8 +67,7 @@ const baseLayers = {
     source: new XYZ({
       url: 'https://tms-mapa-raster.ign.es/1.0.0/mapa-raster/{z}/{x}/{-y}.jpeg',
       attributions: IGN_ATTRIBUTION,
-      maxZoom: 20,
-      crossOrigin: 'anonymous'
+      maxZoom: 20
     }),
     visible: true,
     properties: { title: 'Mapa Topográfico Nacional' }
@@ -77,8 +76,7 @@ const baseLayers = {
     source: new XYZ({
       url: 'https://tms-pnoa-ma.idee.es/1.0.0/pnoa-ma/{z}/{x}/{-y}.jpeg',
       attributions: 'Ortoimágenes: © PNOA / IGN-CNIG',
-      maxZoom: 19,
-      crossOrigin: 'anonymous'
+      maxZoom: 19
     }),
     visible: false,
     properties: { title: 'PNOA Máxima Actualidad' }
