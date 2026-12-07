@@ -72,11 +72,35 @@ const baseLayers = {
 };
 
 const officialTrails = new LayerGroup({ visible: false, properties: { title: 'Senderos homologados GR, PR y SL' } });
+let officialTrailsStyle;
+
+async function loadOfficialTrails() {
+  const response = await fetch(OFFICIAL_TRAILS_STYLE_URL);
+  if (!response.ok) throw new Error('No se pudo cargar el estilo de senderos (' + response.status + ').');
+  officialTrailsStyle = await response.json();
+  await apply(officialTrails, officialTrailsStyle);
+}
+
+function applyOfficialTrailColor() {
+  if (!officialTrailsStyle) return;
+  const style = JSON.parse(JSON.stringify(officialTrailsStyle));
+  if ($('customTrailColorEnabled').checked) {
+    const color = $('officialTrailColor').value;
+    for (const layer of style.layers || []) {
+      if (layer.type === 'line') {
+        layer.paint ||= {};
+        layer.paint['line-color'] = color;
+      }
+    }
+  }
+  officialTrails.getLayers().clear();
+  apply(officialTrails, style).catch(() => showToast('No se pudo actualizar el color de los senderos.', 'error'));
+}
 
 const vectorBaseResults = await Promise.allSettled([
   apply(baseLayers.ignVector, IGN_VECTOR_STYLE_URL),
   apply(baseLayers.osmVector, OSM_VECTOR_STYLE_URL),
-  apply(officialTrails, OFFICIAL_TRAILS_STYLE_URL)
+  loadOfficialTrails()
 ]);
 if (vectorBaseResults[0].status === 'fulfilled') {
   baseLayers.ignVector.set('attributions', 'Cartografía vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
@@ -986,6 +1010,21 @@ function bindEvents() {
   trailsToggle.addEventListener('change', () => {
     officialTrails.setVisible(trailsToggle.checked);
     localStorage.setItem('rutas-senderismo.official-trails', String(trailsToggle.checked));
+  });
+  const customTrailColorEnabled = $('customTrailColorEnabled');
+  const officialTrailColor = $('officialTrailColor');
+  customTrailColorEnabled.checked = localStorage.getItem('rutas-senderismo.custom-trail-color-enabled') === 'true';
+  officialTrailColor.value = localStorage.getItem('rutas-senderismo.custom-trail-color') || '#c62828';
+  officialTrailColor.disabled = !customTrailColorEnabled.checked;
+  if (customTrailColorEnabled.checked) applyOfficialTrailColor();
+  customTrailColorEnabled.addEventListener('change', () => {
+    officialTrailColor.disabled = !customTrailColorEnabled.checked;
+    localStorage.setItem('rutas-senderismo.custom-trail-color-enabled', String(customTrailColorEnabled.checked));
+    applyOfficialTrailColor();
+  });
+  officialTrailColor.addEventListener('change', () => {
+    localStorage.setItem('rutas-senderismo.custom-trail-color', officialTrailColor.value);
+    if (customTrailColorEnabled.checked) applyOfficialTrailColor();
   });
   $('manualMode').addEventListener('click', () => setMode('manual'));
   $('autoMode').addEventListener('click', () => setMode('auto'));
