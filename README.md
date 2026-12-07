@@ -6,6 +6,7 @@ Aplicación web estática para planificar rutas de senderismo. El proyecto está
 
 - Cartografía en línea del IGN/CNIG: Mapa Topográfico Nacional ráster, PNOA Máxima Actualidad y topográfico vectorial.
 - Mapa vectorial alternativo de OpenStreetMap servido por OpenFreeMap.
+- Capa opcional de senderos homologados GR, PR y SL del servicio de teselas IGN/CNIG-FEDME, superpuesta al mapa elegido.
 - Cálculo de rutas entre dos o más puntos mediante BRouter, con perfil de senderismo y datos de caminos de OpenStreetMap.
 - Dibujo manual, guardado y eliminación de tramos independientes.
 - Color personalizable por tramo, conservado con el proyecto local.
@@ -26,7 +27,7 @@ La carga de mapas locales es independiente. Para esta versión admite GeoJSON y 
 
 ## Cálculo automático y cartografía
 
-BRouter calcula las rutas sobre una red de caminos derivada de OpenStreetMap y aplica un perfil de actividad (por ejemplo, senderismo). El mapa base elegido en la aplicación solo sirve para visualizar el resultado: cambiar entre IGN vectorial, MTN, PNOA u OpenStreetMap no modifica la red que consulta BRouter. Por eso un camino visible en el mapa del IGN puede no formar parte de la ruta calculable si no está recogido en OpenStreetMap. Las peticiones se envían al servicio en línea de BRouter.
+BRouter calcula las rutas sobre una red de caminos derivada de OpenStreetMap y aplica un perfil de actividad (por ejemplo, senderismo). El mapa base elegido en la aplicación solo sirve para visualizar el resultado: cambiar entre IGN vectorial, MTN, PNOA u OpenStreetMap no modifica la red que consulta BRouter. Por eso un camino visible en el mapa del IGN puede no formar parte de la ruta calculable si no está recogido en OpenStreetMap. Las peticiones se envían al servicio en línea de BRouter. La nueva capa opcional de senderos GR/PR/SL muestra itinerarios homologados suministrados por FEDME; es una referencia visual y no cambia la red de cálculo.
 
 ## Alcance y límites
 
