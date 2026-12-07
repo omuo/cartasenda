@@ -20,8 +20,10 @@ import { getLength } from 'ol/sphere.js';
 import { Style, Stroke, Fill, Circle as CircleStyle, Text } from 'ol/style.js';
 import { apply } from 'ol-mapbox-style';
 
-const STORAGE_KEY = 'rutas-senderismo.project.v1';
-const MAP_DB = 'rutas-senderismo-local-maps';
+const STORAGE_KEY = 'cartasenda.project.v1';
+const LEGACY_STORAGE_KEY = 'rutas-senderismo.project.v1';
+const MAP_DB = 'cartasenda-local-maps';
+const LEGACY_MAP_DB = 'rutas-senderismo-local-maps';
 const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) / CNIG';
 const IGN_VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo_CNIG.json';
 const OSM_VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -31,6 +33,19 @@ const ROUTER_URL = 'https://brouter.de/brouter';
 const $ = (id) => document.getElementById(id);
 const mapElement = $('map');
 const toastElement = $('toast');
+
+function getPreference(key, legacyKey) {
+  try {
+    let value = localStorage.getItem(key);
+    if (value === null) {
+      value = localStorage.getItem(legacyKey);
+      if (value !== null) localStorage.setItem(key, value);
+    }
+    return value;
+  } catch {
+    return null;
+  }
+}
 
 function createId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
@@ -287,7 +302,12 @@ function saveLocalState() {
 
 function loadLocalState() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) {
+      raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (raw !== null) localStorage.setItem(STORAGE_KEY, raw);
+    }
+    const saved = JSON.parse(raw || 'null');
     if (saved?.version === 1) {
       state.segments = Array.isArray(saved.segments) ? saved.segments : [];
       state.waypoints = Array.isArray(saved.waypoints) ? saved.waypoints : [];
@@ -683,15 +703,58 @@ async function importRouteFile(file) {
   }
 }
 
+function openMapDatabase(name) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('maps')) request.result.createObjectStore('maps', { keyPath: 'id' });
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function readMapRecords(db) {
+  if (!db.objectStoreNames.contains('maps')) return Promise.resolve([]);
+  return new Promise((resolve, reject) => {
+    const request = db.transaction('maps', 'readonly').objectStore('maps').getAll();
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function writeMapRecords(db, records) {
+  if (!records.length) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction('maps', 'readwrite');
+    const store = transaction.objectStore('maps');
+    records.forEach((record) => store.put(record));
+    transaction.oncomplete = resolve;
+    transaction.onerror = () => reject(transaction.error);
+    transaction.onabort = () => reject(transaction.error || new Error('No se pudieron migrar los mapas locales.'));
+  });
+}
+
 function openMapDb() {
   if (!('indexedDB' in window)) return Promise.reject(new Error('Este navegador no dispone de almacenamiento local para mapas.'));
   if (!dbPromise) {
-    dbPromise = new Promise((resolve, reject) => {
-      const request = indexedDB.open(MAP_DB, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('maps', { keyPath: 'id' });
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+    dbPromise = (async () => {
+      const db = await openMapDatabase(MAP_DB);
+      let legacyDb;
+      try {
+        legacyDb = await openMapDatabase(LEGACY_MAP_DB);
+        const records = await readMapRecords(legacyDb);
+        await writeMapRecords(db, records);
+        legacyDb.close();
+        return db;
+      } catch {
+        if (legacyDb) {
+          db.close();
+          return legacyDb;
+        }
+        return db;
+      }
+    })();
   }
   return dbPromise;
 }
@@ -828,14 +891,14 @@ function exportGpx(segments = state.segments, waypoints = state.waypoints, title
 }
 
 function exportProject() {
-  const payload = { format: 'rutas-senderismo-project', version: 1, exportedAt: new Date().toISOString(), segments: state.segments, waypoints: state.waypoints };
+  const payload = { format: 'cartasenda-project', version: 1, exportedAt: new Date().toISOString(), segments: state.segments, waypoints: state.waypoints };
   downloadFile('proyecto-senderismo.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
 }
 
 async function importProject(file) {
   try {
     const project = JSON.parse(await file.text());
-    if (project?.format !== 'rutas-senderismo-project' || project.version !== 1 || !Array.isArray(project.segments)) {
+    if (!['cartasenda-project', 'rutas-senderismo-project'].includes(project?.format) || project.version !== 1 || !Array.isArray(project.segments)) {
       throw new Error('El archivo no es un proyecto compatible.');
     }
     state.segments = project.segments;
@@ -967,12 +1030,12 @@ function bindSidebarResizer() {
     document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
     resizer.setAttribute('aria-valuenow', String(Math.round(width)));
     if (persist) {
-      try { localStorage.setItem('rutas-senderismo.sidebar-width', String(Math.round(width))); } catch { /* The preference remains active for this session. */ }
+      try { localStorage.setItem('cartasenda.sidebar-width', String(Math.round(width))); } catch { /* The preference remains active for this session. */ }
     }
   };
 
   try {
-    const savedWidth = Number(localStorage.getItem('rutas-senderismo.sidebar-width'));
+    const savedWidth = Number(getPreference('cartasenda.sidebar-width', 'rutas-senderismo.sidebar-width'));
     if (Number.isFinite(savedWidth) && savedWidth >= minimum) applyWidth(savedWidth, false);
   } catch { /* Use the default panel width. */ }
 
@@ -1017,11 +1080,11 @@ function bindEvents() {
   bindSidebarResizer();
   $('baseMap').addEventListener('change', (event) => chooseBaseLayer(event.target.value));
   const trailsToggle = $('officialTrailsToggle');
-  trailsToggle.checked = localStorage.getItem('rutas-senderismo.official-trails') === 'true';
+  trailsToggle.checked = getPreference('cartasenda.official-trails', 'rutas-senderismo.official-trails') === 'true';
   officialTrails.setVisible(trailsToggle.checked);
   trailsToggle.addEventListener('change', () => {
     officialTrails.setVisible(trailsToggle.checked);
-    localStorage.setItem('rutas-senderismo.official-trails', String(trailsToggle.checked));
+    localStorage.setItem('cartasenda.official-trails', String(trailsToggle.checked));
   });
 
   $('manualMode').addEventListener('click', () => setMode('manual'));
