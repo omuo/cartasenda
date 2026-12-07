@@ -8,6 +8,10 @@ La aplicación funciona en el navegador y no requiere crear una cuenta. El proye
 
 Los proyectos, mapas locales y preferencias del mapa no se sincronizan entre dispositivos. Mantén una copia descargada del proyecto si quieres conservarla fuera del navegador.
 
+![Vista de Cartasenda con el mapa topográfico y las herramientas de planificación](images/cartasenda-vista-general.jpg)
+
+*En la pantalla se ven la selección de cartografía base, las herramientas para dibujar o calcular rutas y el listado de tramos.*
+
 ## 2. Elegir y mover el mapa
 
 En **Cartografía base** puedes seleccionar:

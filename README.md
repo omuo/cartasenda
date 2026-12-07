@@ -4,6 +4,12 @@ Cartasenda es una aplicación web gratuita para planificar, dibujar y revisar ru
 
 Consulta el [manual de usuario de Cartasenda](docs/manual-usuario.md) para ver cómo planificar, importar y exportar rutas.
 
+## Capturas de la aplicación
+
+![Vista general de Cartasenda con el mapa topográfico del IGN y las herramientas de planificación](docs/images/cartasenda-vista-general.jpg)
+
+*La vista muestra el mapa topográfico cargado, las herramientas para dibujar o calcular recorridos y el panel de tramos.*
+
 ## Funciones de esta primera versión
 
 - Cartografía en línea del IGN/CNIG: Mapa Topográfico Nacional ráster, PNOA Máxima Actualidad y topográfico vectorial.
