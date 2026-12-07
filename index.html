@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#183b34" />
+    <meta name="description" content="Planificador personal de rutas de senderismo con cartografía oficial del IGN y PNOA." />
+    <title>Rutas de senderismo</title>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Rutas de senderismo, inicio">
+          <span class="brand-mark" aria-hidden="true">↗</span>
+          <span><strong>Rutas</strong><small>planificador de senderismo</small></span>
+        </a>
+        <div class="top-actions">
+          <button id="openProject" class="button button-quiet" type="button">Abrir proyecto</button>
+          <button id="saveProject" class="button button-quiet" type="button">Guardar proyecto</button>
+          <button id="exportGpx" class="button button-primary" type="button">Unir y exportar GPX</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="sidebar" aria-label="Herramientas de planificación">
+          <section class="intro-card">
+            <p class="eyebrow">PLANIFICADOR PERSONAL</p>
+            <h1>Prepara tu próxima ruta</h1>
+            <p>Traza caminos, combina tramos y guarda el proyecto en este navegador.</p>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-heading"><h2>Mapa</h2><span class="live-dot">En línea</span></div>
+            <label class="field-label" for="baseMap">Cartografía base</label>
+            <select id="baseMap" class="control">
+              <option value="mtn">IGN · Mapa Topográfico Nacional</option>
+              <option value="pnoa">IGN · PNOA Máxima Actualidad</option>
+              <option value="vector">IGN · Mapa vectorial topográfico</option>
+            </select>
+            <div class="inline-actions">
+              <button id="locateMe" class="button button-outline" type="button">Mi ubicación</button>
+              <button id="addServiceToggle" class="button button-outline" type="button">Añadir servicio</button>
+            </div>
+            <div id="serviceForm" class="service-form hidden">
+              <label class="field-label" for="serviceType">Tipo de servicio</label>
+              <select id="serviceType" class="control">
+                <option value="xyz">Teselas XYZ / TMS</option>
+                <option value="wms">WMS</option>
+              </select>
+              <label class="field-label" for="serviceUrl">URL del servicio</label>
+              <input id="serviceUrl" class="control" type="url" placeholder="https://…/{z}/{x}/{y}.png" />
+              <div id="wmsLayerField" class="hidden">
+                <label class="field-label" for="wmsLayer">Nombre de la capa WMS</label>
+                <input id="wmsLayer" class="control" type="text" placeholder="Nombre publicado por el servicio" />
+              </div>
+              <button id="addService" class="button button-primary button-full" type="button">Añadir capa</button>
+              <p class="microcopy">La disponibilidad depende del proveedor y de que permita peticiones desde el navegador.</p>
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-heading"><h2>Crear recorrido</h2></div>
+            <div class="tool-grid">
+              <button id="manualMode" class="tool-button active" type="button" aria-pressed="true"><span>✎</span><strong>Dibujar tramo</strong><small>Marca puntos en el mapa</small></button>
+              <button id="autoMode" class="tool-button" type="button" aria-pressed="false"><span>⌁</span><strong>Ruta automática</strong><small>Calcula por caminos</small></button>
+              <button id="waypointMode" class="tool-button" type="button" aria-pressed="false"><span>⊙</span><strong>Añadir punto</strong><small>Fuente, refugio, cruce…</small></button>
+            </div>
+            <div id="manualControls" class="tool-controls">
+              <p class="microcopy">Haz clic sucesivamente sobre el mapa para dibujar el tramo.</p>
+              <div class="inline-actions">
+                <button id="undoPoint" class="button button-outline" type="button">Deshacer punto</button>
+                <button id="finishSegment" class="button button-primary" type="button">Guardar tramo</button>
+              </div>
+            </div>
+            <div id="autoControls" class="tool-controls hidden">
+              <p class="microcopy">Marca dos o más puntos. BRouter recibirá sus coordenadas para calcular el recorrido con perfil de senderismo.</p>
+              <label class="field-label" for="routeProfile">Perfil</label>
+              <select id="routeProfile" class="control"><option value="trekking">Senderismo</option><option value="trekking-ignore-cr">Senderismo · sin priorizar grandes rutas</option></select>
+              <div class="inline-actions">
+                <button id="undoAutoPoint" class="button button-outline" type="button">Quitar último</button>
+                <button id="calculateRoute" class="button button-primary" type="button">Calcular ruta</button>
+              </div>
+            </div>
+            <div id="waypointControls" class="tool-controls hidden">
+              <label class="field-label" for="waypointName">Nombre del punto</label>
+              <input id="waypointName" class="control" type="text" maxlength="80" placeholder="Ej.: Fuente del valle" />
+              <p class="microcopy">Después, haz clic en el mapa para colocarlo.</p>
+            </div>
+            <div class="inline-actions end-actions">
+              <button id="finishMode" class="button button-quiet" type="button">Salir de la herramienta</button>
+              <button id="clearRoute" class="button button-danger" type="button">Borrar recorrido</button>
+            </div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-heading"><h2>Tramos</h2><span id="segmentCount" class="count-pill">0</span></div>
+            <div id="segmentsList" class="item-list empty-state">Todavía no hay tramos. Dibuja uno o calcula una ruta.</div>
+            <div class="route-summary"><span>Distancia total</span><strong id="totalDistance">0 km</strong></div>
+            <div id="routeNotice" class="notice hidden" role="status"></div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-heading"><h2>Puntos de interés</h2><span id="waypointCount" class="count-pill">0</span></div>
+            <div id="waypointsList" class="item-list empty-state">Aún no has añadido puntos.</div>
+          </section>
+
+          <section class="panel-section">
+            <div class="section-heading"><h2>Importar archivos</h2></div>
+            <div class="import-actions">
+              <button id="importRoute" class="button button-outline button-full" type="button">Importar ruta o track</button>
+              <button id="importMap" class="button button-outline button-full" type="button">Cargar mapa vectorial local</button>
+            </div>
+            <p class="microcopy">Rutas: GPX, KML y GeoJSON. Mapas locales: GeoJSON y KML en esta versión. Los archivos permanecen en este navegador.</p>
+            <div id="localMapsList" class="local-map-list"></div>
+          </section>
+
+          <section class="profile-panel">
+            <div class="section-heading"><h2>Perfil de elevación</h2></div>
+            <canvas id="elevationProfile" height="92" aria-label="Perfil de elevación"></canvas>
+            <p id="profileMessage" class="microcopy">Se mostrará cuando el recorrido incluya datos de altitud.</p>
+          </section>
+          <p class="privacy-note">Tus rutas y mapas locales se guardan en este navegador. El cálculo automático envía los puntos seleccionados al servicio externo BRouter. Comprueba siempre los caminos y las restricciones sobre el terreno.</p>
+        </aside>
+
+        <section class="map-panel" aria-label="Mapa de planificación">
+          <div class="map-topline"><div><strong id="mapTitle">Mapa Topográfico Nacional</strong><span id="mapSubtitle">IGN · España</span></div><div class="map-tools"><label class="sr-only" for="coordinateSearch">Centrar mapa en coordenadas</label><input id="coordinateSearch" class="coordinate-input" type="text" placeholder="Latitud, longitud" /><button id="goToCoordinate" class="button button-outline" type="button">Ir</button></div></div>
+          <div id="map" class="map-canvas" role="application" aria-label="Mapa interactivo. Usa las herramientas laterales para dibujar rutas y puntos."></div>
+          <div class="map-footer"><span id="cursorCoordinates">Mueve el cursor sobre el mapa para ver las coordenadas</span><span id="mapAttribution">Cartografía © IGN/CNIG · Caminos © OpenStreetMap</span></div>
+          <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        </section>
+      </main>
+    </div>
+
+    <input id="routeFileInput" class="hidden" type="file" accept=".gpx,.kml,.geojson,.json,application/gpx+xml,application/vnd.google-earth.kml+xml,application/geo+json,application/json" />
+    <input id="mapFileInput" class="hidden" type="file" accept=".geojson,.json,.kml,application/geo+json,application/json,application/vnd.google-earth.kml+xml" />
+    <input id="projectFileInput" class="hidden" type="file" accept=".json,application/json" />
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
