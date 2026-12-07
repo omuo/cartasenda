@@ -908,7 +908,67 @@ function parseCoordinates(text) {
   return [lon, lat];
 }
 
+function bindSidebarResizer() {
+  const workspace = document.querySelector('.workspace');
+  const resizer = $('sidebarResizer');
+  const minimum = 290;
+  const maximum = () => Math.max(minimum, Math.min(560, window.innerWidth - 460));
+  let width = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) || 350;
+  let dragging = false;
+
+  const applyWidth = (nextWidth, persist = true) => {
+    width = Math.max(minimum, Math.min(maximum(), nextWidth));
+    document.documentElement.style.setProperty('--sidebar-width', `${width}px`);
+    resizer.setAttribute('aria-valuenow', String(Math.round(width)));
+    if (persist) {
+      try { localStorage.setItem('rutas-senderismo.sidebar-width', String(Math.round(width))); } catch { /* The preference remains active for this session. */ }
+    }
+  };
+
+  try {
+    const savedWidth = Number(localStorage.getItem('rutas-senderismo.sidebar-width'));
+    if (Number.isFinite(savedWidth) && savedWidth >= minimum) applyWidth(savedWidth, false);
+  } catch { /* Use the default panel width. */ }
+
+  resizer.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || window.innerWidth <= 680) return;
+    dragging = true;
+    resizer.classList.add('dragging');
+    resizer.setPointerCapture?.(event.pointerId);
+    document.body.style.userSelect = 'none';
+    event.preventDefault();
+  });
+  resizer.addEventListener('pointermove', (event) => {
+    if (!dragging) return;
+    applyWidth(event.clientX - workspace.getBoundingClientRect().left);
+  });
+  const stopDragging = () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove('dragging');
+    document.body.style.userSelect = '';
+  };
+  resizer.addEventListener('pointerup', stopDragging);
+  resizer.addEventListener('pointercancel', stopDragging);
+  resizer.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      applyWidth(width + (event.key === 'ArrowRight' ? 20 : -20));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      applyWidth(minimum);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      applyWidth(maximum());
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 680) applyWidth(width, false);
+  });
+}
+
 function bindEvents() {
+  bindSidebarResizer();
   $('baseMap').addEventListener('change', (event) => chooseBaseLayer(event.target.value));
   $('manualMode').addEventListener('click', () => setMode('manual'));
   $('autoMode').addEventListener('click', () => setMode('auto'));
