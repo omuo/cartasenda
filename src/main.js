@@ -322,7 +322,7 @@ function renderLists() {
     list.replaceChildren();
     state.segments.forEach((segment, index) => {
       const row = document.createElement('div');
-      row.className = 'list-row';
+      row.className = 'list-row segment-row';
       const swatch = document.createElement('span');
       swatch.className = 'route-swatch';
       swatch.style.backgroundColor = segment.color || '#db5b37';
@@ -348,6 +348,11 @@ function renderLists() {
       const elevationText = elevation ? ` · +${elevation.ascent} / −${elevation.descent} m` : '';
       meta.textContent = `${segment.method === 'automatic' ? 'Automático' : segment.method === 'imported' ? 'Importado' : 'Manual'} · ${formatDistance(distanceMeters(segment.coordinates))}${elevationText}`;
       text.append(name, meta);
+      const summary = document.createElement('div');
+      summary.className = 'segment-summary';
+      summary.append(swatch, text);
+      const actions = document.createElement('div');
+      actions.className = 'segment-actions';
       const visibility = document.createElement('button');
       visibility.className = 'icon-button';
       visibility.type = 'button';
@@ -411,7 +416,8 @@ function renderLists() {
         saveLocalState();
         syncMapFeatures();
       });
-      row.append(swatch, text, visibility, rename, colorPicker, up, down, exportOne, remove);
+      actions.append(visibility, rename, colorPicker, up, down, exportOne, remove);
+      row.append(summary, actions);
       list.append(row);
     });
   }
