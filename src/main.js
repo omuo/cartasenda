@@ -321,6 +321,7 @@ function renderLists() {
   ensureHistoryControls(list);
   updateHistoryButtons();
   $('segmentCount').textContent = String(state.segments.length);
+  $('orderSegments').disabled = state.segments.length < 2;
   $('waypointCount').textContent = String(state.waypoints.length);
   const total = state.segments.reduce((sum, segment) => sum + distanceMeters(segment.coordinates), 0);
   $('totalDistance').textContent = formatDistance(total);
@@ -515,6 +516,40 @@ function addWaypoint(coordinates, suppliedName = '') {
   showToast(`Añadido: ${name}`);
 }
 
+function orderSegmentsByContinuity() {
+  if (state.segments.length < 2) return;
+  const ordered = [state.segments[0]];
+  const remaining = state.segments.slice(1);
+  while (remaining.length) {
+    const currentEnd = ordered.at(-1).coordinates.at(-1);
+    let bestIndex = 0;
+    let reverseBest = false;
+    let bestDistance = Infinity;
+    for (let index = 0; index < remaining.length; index += 1) {
+      const segment = remaining[index];
+      const startDistance = distanceMeters([currentEnd, segment.coordinates[0]]);
+      const endDistance = distanceMeters([currentEnd, segment.coordinates.at(-1)]);
+      const reverse = endDistance < startDistance;
+      const distance = Math.min(startDistance, endDistance);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = index;
+        reverseBest = reverse;
+      }
+    }
+    const [next] = remaining.splice(bestIndex, 1);
+    if (reverseBest) {
+      next.coordinates.reverse();
+      if (Array.isArray(next.elevation)) next.elevation.reverse();
+    }
+    ordered.push(next);
+  }
+  state.segments = ordered;
+  saveLocalState();
+  syncMapFeatures();
+  checkSegmentContinuity();
+  showToast('Tramos ordenados por proximidad de extremos.', 'success');
+}
 function moveSegment(index, offset) {
   const target = index + offset;
   if (target < 0 || target >= state.segments.length) return;
@@ -997,6 +1032,7 @@ function bindEvents() {
   $('undoPoint').addEventListener('click', () => { state.manualPoints.pop(); drawPreview(); });
   $('undoAutoPoint').addEventListener('click', () => { state.autoPoints.pop(); drawPreview(); });
   $('calculateRoute').addEventListener('click', calculateAutoRoute);
+  $('orderSegments').addEventListener('click', orderSegmentsByContinuity);
   $('clearRoute').addEventListener('click', () => {
     if (!state.segments.length && !state.waypoints.length && !state.manualPoints.length && !state.autoPoints.length) return;
     if (!window.confirm('¿Borrar todos los tramos y puntos del proyecto actual?')) return;
