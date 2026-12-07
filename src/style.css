@@ -150,7 +150,7 @@ h1 { margin: 0; color: #1c3028; font-size: 23px; line-height: 1.15; letter-spaci
   .workspace { display: flex; flex-direction: column-reverse; min-height: calc(100vh - 58px); }
   .sidebar-resizer { display: none; }
   .map-panel { min-height: 55vh; }
-  .map-canvas { min-height: 48vh; }
+  .map-canvas { flex: 0 0 48vh; height: 48vh; min-height: 48vh; }
   .sidebar { max-height: none; overflow: visible; border-right: 0; }
   .map-topline { min-height: 52px; padding: 7px 10px; }
   .coordinate-input { width: 125px; }
