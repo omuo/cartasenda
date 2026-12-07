@@ -33,7 +33,6 @@ BRouter calcula las rutas sobre una red de caminos derivada de OpenStreetMap y a
 
 ## Alcance y límites
 
-- Los mapas completos de Viajeros Fisgones, TopoHispania, TopoMadrid y Topo Guadarrama no están incluidos en el repositorio ni en la web publicada.
 - Los mapas Garmin IMG, MBTiles y GeoPackage todavía no se pueden cargar en esta versión. Los formatos locales admitidos actualmente son GeoJSON y KML; GeoPackage y Shapefile requieren conversión previa con QGIS.
 - El cálculo automático depende de la disponibilidad de BRouter y de que existan caminos en OpenStreetMap. Las coordenadas seleccionadas se envían a `brouter.de` para calcular el recorrido.
 - Las capas oficiales se consultan en los servicios en línea del IGN/CNIG; PNOA Máxima Actualidad depende de las fechas de vuelo y publicación disponibles por zona.
@@ -60,6 +59,12 @@ El resultado se crea en `dist/`.
 ## Publicación en GitHub Pages
 
 El flujo `.github/workflows/pages.yml` construye la aplicación y despliega `dist/` cada vez que se actualiza `main`. La primera vez, el propietario del repositorio debe abrir **Settings → Pages** y seleccionar **GitHub Actions** como fuente de publicación. Después de esa configuración, el flujo publicará las actualizaciones automáticamente.
+
+## Licencia
+
+El código propio de este proyecto se distribuye bajo la [PolyForm Noncommercial License 1.0.0](LICENSE). Permite usarlo, modificarlo y redistribuirlo con fines no comerciales; la licencia no concede permisos para usos comerciales. Consulta el texto oficial y sus definiciones antes de redistribuir el proyecto.
+
+El código está disponible públicamente, pero la licencia no es una licencia Open Source aprobada por OSI: la definición de Open Source exige que no se restrinja el uso comercial. Las bibliotecas, los datos cartográficos y los servicios externos conservan sus propias licencias y condiciones.
 
 ## Fuentes cartográficas y atribución
 
