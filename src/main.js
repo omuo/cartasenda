@@ -240,6 +240,19 @@ function renderLists() {
       const swatch = document.createElement('span');
       swatch.className = 'route-swatch';
       swatch.style.backgroundColor = segment.color || '#db5b37';
+      const colorPicker = document.createElement('input');
+      colorPicker.className = 'segment-color-picker';
+      colorPicker.type = 'color';
+      colorPicker.value = segment.color || '#db5b37';
+      colorPicker.setAttribute('aria-label', `Cambiar color de ${segment.name || `Tramo ${index + 1}`}`);
+      colorPicker.title = 'Cambiar color del tramo';
+      colorPicker.addEventListener('input', () => {
+        segment.color = colorPicker.value;
+        swatch.style.backgroundColor = segment.color;
+        const feature = routeSource.getFeatures().find((candidate) => candidate.get('id') === segment.id);
+        if (feature) feature.set('color', segment.color);
+      });
+      colorPicker.addEventListener('change', saveLocalState);
       const text = document.createElement('span');
       text.className = 'list-row-text';
       const name = document.createElement('strong');
@@ -271,7 +284,7 @@ function renderLists() {
         saveLocalState();
         syncMapFeatures();
       });
-      row.append(swatch, text, up, down, remove);
+      row.append(swatch, text, colorPicker, up, down, remove);
       list.append(row);
     });
   }
