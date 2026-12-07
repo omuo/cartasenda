@@ -11,7 +11,7 @@ Aplicación web estática para planificar rutas de senderismo. El proyecto está
 - Cálculo de rutas entre dos o más puntos mediante BRouter, con perfil de senderismo y datos de caminos de OpenStreetMap.
 - Dibujo manual, guardado y eliminación de tramos independientes.
 - Color personalizable por tramo, conservado con el proyecto local.
-- Reordenación de tramos y exportación conjunta como un track GPX con segmentos separados; no se dibujan conexiones falsas cuando queda un hueco.
+- Reordenación manual y automática de tramos por proximidad de extremos. La ordenación automática puede invertir el sentido de los tramos para encadenarlos y el GPX conserva los tramos separados; no dibuja conexiones falsas cuando hay huecos.
 - Puntos de interés con nombre y coordenadas.
 - Importación de recorridos GPX, KML y GeoJSON; exportación GPX.
 - Carga local de mapas vectoriales GeoJSON y KML. Se guardan en IndexedDB del navegador y no se envían al repositorio.
