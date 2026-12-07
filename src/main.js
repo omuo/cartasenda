@@ -23,7 +23,8 @@ import { apply } from 'ol-mapbox-style';
 const STORAGE_KEY = 'rutas-senderismo.project.v1';
 const MAP_DB = 'rutas-senderismo-local-maps';
 const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) / CNIG';
-const VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const IGN_VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo_CNIG.json';
+const OSM_VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 const ROUTER_URL = 'https://brouter.de/brouter';
 
 const $ = (id) => document.getElementById(id);
@@ -65,15 +66,23 @@ const baseLayers = {
     visible: false,
     properties: { title: 'PNOA Máxima Actualidad' }
   }),
-  vector: new LayerGroup({ visible: false, properties: { title: 'Mapa vectorial topográfico' } })
+  ignVector: new LayerGroup({ visible: false, properties: { title: 'IGN · Mapa vectorial topográfico' } }),
+  osmVector: new LayerGroup({ visible: false, properties: { title: 'OpenStreetMap · Mapa vectorial' } })
 };
 
-try {
-  await apply(baseLayers.vector, VECTOR_STYLE_URL);
-  baseLayers.vector.set('attributions', 'OpenFreeMap © OpenMapTiles · datos © OpenStreetMap contributors');
-} catch {
-  $('mapSubtitle').textContent = 'El proveedor del mapa vectorial no respondió; puedes usar MTN o PNOA.';
-  $('baseMap').querySelector('option[value="vector"]').textContent = 'OpenStreetMap · Mapa vectorial (no disponible temporalmente)';
+const vectorBaseResults = await Promise.allSettled([
+  apply(baseLayers.ignVector, IGN_VECTOR_STYLE_URL),
+  apply(baseLayers.osmVector, OSM_VECTOR_STYLE_URL)
+]);
+if (vectorBaseResults[0].status === 'fulfilled') {
+  baseLayers.ignVector.set('attributions', 'Cartografía vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
+} else {
+  $('baseMap').querySelector('option[value="ign-vector"]').textContent = 'IGN · Mapa vectorial (no disponible temporalmente)';
+}
+if (vectorBaseResults[1].status === 'fulfilled') {
+  baseLayers.osmVector.set('attributions', 'OpenFreeMap © OpenMapTiles · datos © OpenStreetMap contributors');
+} else {
+  $('baseMap').querySelector('option[value="osm-vector"]').textContent = 'OpenStreetMap · Mapa vectorial (no disponible temporalmente)';
 }
 
 const routeSource = new VectorSource();
@@ -110,7 +119,7 @@ const waypointLayer = new VectorLayer({
 
 const map = new Map({
   target: mapElement,
-  layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.vector, routeLayer, previewLayer, waypointLayer],
+  layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.ignVector, baseLayers.osmVector, routeLayer, previewLayer, waypointLayer],
   view: new View({ center: fromLonLat([-3.7, 40.3]), zoom: 7, minZoom: 3, maxZoom: 20 })
 });
 
@@ -688,14 +697,22 @@ function drawElevationProfile() {
 function chooseBaseLayer(value) {
   baseLayers.mtn.setVisible(value === 'mtn');
   baseLayers.pnoa.setVisible(value === 'pnoa');
-  baseLayers.vector.setVisible(value === 'vector');
-  const title = { mtn: 'Mapa Topográfico Nacional', pnoa: 'PNOA Máxima Actualidad', vector: 'Mapa vectorial OpenStreetMap' }[value];
+  baseLayers.ignVector.setVisible(value === 'ign-vector');
+  baseLayers.osmVector.setVisible(value === 'osm-vector');
+  const title = {
+    mtn: 'Mapa Topográfico Nacional',
+    pnoa: 'PNOA Máxima Actualidad',
+    'ign-vector': 'IGN · Mapa vectorial topográfico',
+    'osm-vector': 'Mapa vectorial OpenStreetMap'
+  }[value];
   $('mapTitle').textContent = title;
   $('mapSubtitle').textContent = value === 'pnoa'
     ? 'Ortofoto oficial · cobertura por zonas'
-    : value === 'vector'
-      ? 'OpenStreetMap · vectorial · en línea'
-      : 'IGN · España';
+    : value === 'ign-vector'
+      ? 'Cartografía topográfica vectorial IGN/CNIG · en línea'
+      : value === 'osm-vector'
+        ? 'OpenStreetMap · vectorial · en línea'
+        : 'IGN · España';
 }
 
 async function addCustomService() {
