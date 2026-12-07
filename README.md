@@ -8,6 +8,7 @@ Aplicación web estática para planificar rutas de senderismo. El proyecto está
 - Mapa vectorial alternativo de OpenStreetMap servido por OpenFreeMap.
 - Cálculo de rutas entre dos o más puntos mediante BRouter, con perfil de senderismo y datos de caminos de OpenStreetMap.
 - Dibujo manual, guardado y eliminación de tramos independientes.
+- Color personalizable por tramo, conservado con el proyecto local.
 - Reordenación de tramos y exportación conjunta como un track GPX con segmentos separados; no se dibujan conexiones falsas cuando queda un hueco.
 - Puntos de interés con nombre y coordenadas.
 - Importación de recorridos GPX, KML y GeoJSON; exportación GPX.
