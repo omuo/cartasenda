@@ -24,6 +24,7 @@ const STORAGE_KEY = 'cartasenda.project.v1';
 const LEGACY_STORAGE_KEY = 'rutas-senderismo.project.v1';
 const MAP_DB = 'cartasenda-local-maps';
 const LEGACY_MAP_DB = 'rutas-senderismo-local-maps';
+const MAP_MIGRATION_KEY = 'cartasenda.map-migration.v1';
 const IGN_ATTRIBUTION = 'Cartografía: © Instituto Geográfico Nacional (IGN) / CNIG';
 const IGN_VECTOR_STYLE_URL = 'https://vt-mapabase.idee.es/files/styles/mapaBase_scn_topo_CNIG.json';
 const OSM_VECTOR_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
@@ -743,8 +744,13 @@ function openMapDb() {
       let legacyDb;
       try {
         legacyDb = await openMapDatabase(LEGACY_MAP_DB);
-        const records = await readMapRecords(legacyDb);
-        await writeMapRecords(db, records);
+        let migrationDone = false;
+        try { migrationDone = localStorage.getItem(MAP_MIGRATION_KEY) === 'true'; } catch { /* Continue with the IndexedDB migration. */ }
+        if (!migrationDone) {
+          const records = await readMapRecords(legacyDb);
+          await writeMapRecords(db, records);
+          try { localStorage.setItem(MAP_MIGRATION_KEY, 'true'); } catch { /* Keep the legacy database as a recoverable copy. */ }
+        }
         legacyDb.close();
         return db;
       } catch {
