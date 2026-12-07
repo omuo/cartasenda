@@ -32,7 +32,7 @@ const toastElement = $('toast');
 
 function createId() {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
-    return globalThis.createId();
+    return globalThis.crypto.randomUUID();
   }
   if (typeof globalThis.crypto?.getRandomValues === 'function') {
     const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
