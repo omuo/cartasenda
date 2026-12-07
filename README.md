@@ -19,7 +19,7 @@ Consulta el [manual de usuario de Cartasenda](docs/manual-usuario.md) para ver c
 - Dibujo manual, guardado y eliminación de tramos independientes.
 - Color personalizable por tramo, conservado con el proyecto local.
 - Reordenación manual y automática de tramos por proximidad de extremos. La ordenación automática puede invertir el sentido de los tramos para encadenarlos y el GPX conserva los tramos separados; no dibuja conexiones falsas cuando hay huecos.
-- Puntos de interés con nombre y coordenadas.
+- Puntos de interés independientes con símbolos SVG seleccionables (fuente, cima, refugio, mirador, camping, aparcamiento, cruce y árbol), nombre y color editables.
 - Importación de recorridos GPX, KML y GeoJSON; exportación GPX.
 - Carga local de mapas vectoriales GeoJSON y KML. Se guardan en IndexedDB del navegador y no se envían al repositorio.
 - Para usar datos locales que tengas en GeoPackage o Shapefile, expórtalos desde QGIS como GeoJSON (EPSG:4326); conviene recortar primero la zona de interés.

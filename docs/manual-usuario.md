@@ -62,10 +62,11 @@ Si quedan extremos a más de 25 metros, la aplicación muestra un aviso. Puedes 
 ## 6. Añadir puntos de interés
 
 1. Pulsa **Añadir punto**.
-2. Escribe el nombre del punto (por ejemplo, una fuente o un refugio).
-3. Haz clic en el mapa para colocarlo.
+2. Elige un símbolo: punto genérico, fuente, cima, refugio, mirador, camping, aparcamiento, cruce o árbol.
+3. Escribe un nombre si quieres; si lo dejas vacío, Cartasenda crea uno según el símbolo elegido.
+4. Haz clic en el mapa para colocarlo. Puedes seguir haciendo clic para añadir más puntos, cada uno independiente.
 
-Los puntos se pueden revisar en la lista de **Puntos de interés** y se incluyen al exportar el proyecto o el GPX conjunto.
+En **Puntos de interés**, cada fila permite cambiar el símbolo y su color, ocultarlo o mostrarlo en el mapa, renombrarlo y eliminarlo. Los puntos se guardan con el proyecto y se incluyen al exportar el GPX conjunto.
 
 ## 7. Importar rutas y tracks
 

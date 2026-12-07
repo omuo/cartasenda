@@ -82,7 +82,16 @@ h1 { margin: 0; color: #1c3028; font-size: 23px; line-height: 1.15; letter-spaci
 .segment-actions { display: flex; align-items: center; gap: 5px; min-height: 31px; margin-top: 5px; padding-top: 4px; border-top: 1px solid #f0f3f0; }
 .route-swatch { flex: 0 0 auto; width: 17px; height: 4px; border-radius: 5px; }
 .segment-color-picker { flex: 0 0 25px; width: 25px; height: 25px; padding: 2px; border: 1px solid #e0e7e2; border-radius: 6px; background: #fff; cursor: pointer; }
-.waypoint-dot { flex: 0 0 auto; width: 10px; height: 10px; margin: 0 3px; border: 2px solid #fff; border-radius: 50%; background: #e9a23b; box-shadow: 0 0 0 1px #ddb16a; }
+.waypoint-row { display: block; padding: 8px 9px 5px; }
+.waypoint-summary { display: flex; align-items: center; gap: 9px; min-height: 31px; }
+.waypoint-icon { flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center; }
+.waypoint-icon svg { display: block; width: 27px; height: 27px; }
+.waypoint-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; min-height: 31px; margin-top: 5px; padding-top: 4px; border-top: 1px solid #f0f3f0; }
+.waypoint-symbol-select { min-width: 105px; max-width: 145px; height: 25px; padding: 2px 6px; border: 1px solid #e0e7e2; border-radius: 6px; color: #48584f; background: #fff; font: inherit; font-size: 9px; }
+.waypoint-color-picker { flex: 0 0 25px; width: 25px; height: 25px; padding: 2px; border: 1px solid #e0e7e2; border-radius: 6px; background: #fff; cursor: pointer; }
+.help-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 7px 0 10px; }
+.help-links a { display: block; padding: 8px 6px; border: 1px solid #dfe8e2; border-radius: 8px; color: #315b49; background: #fff; text-align: center; text-decoration: none; font-size: 10px; font-weight: 650; }
+.help-links a:hover { border-color: #b7cbbd; background: #f2f7f3; color: #183b34; }
 .list-row-text { min-width: 0; flex: 1; }
 .list-row-text strong, .list-row-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list-row-text strong { color: #33443b; font-size: 10px; }

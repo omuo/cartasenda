@@ -17,7 +17,7 @@ import Point from 'ol/geom/Point.js';
 import LineString from 'ol/geom/LineString.js';
 import { fromLonLat, toLonLat } from 'ol/proj.js';
 import { getLength } from 'ol/sphere.js';
-import { Style, Stroke, Fill, Circle as CircleStyle, Text } from 'ol/style.js';
+import { Style, Stroke, Fill, Icon, Text } from 'ol/style.js';
 import { apply } from 'ol-mapbox-style';
 
 const STORAGE_KEY = 'cartasenda.project.v1';
@@ -136,13 +136,70 @@ const previewLayer = new VectorLayer({
   style: new Style({ stroke: new Stroke({ color: '#183b34', width: 4, lineDash: [8, 7] }) })
 });
 
+const WAYPOINT_SYMBOLS = [
+  { id: 'point', label: 'Punto', markup: '<circle cx="0" cy="0" r="3" fill="#fff" stroke="none"/>' },
+  { id: 'fuente', label: 'Fuente', markup: '<path d="M0-8c-2.5 3.2-6 7.1-6 10.1a6 6 0 0 0 12 0C6-.9 2.5-4.8 0-8Z"/>' },
+  { id: 'cima', label: 'Cima', markup: '<path d="M-9 6 0-7 9 6H-9Z"/><path d="m-4 0 3 2 3-4"/>' },
+  { id: 'refugio', label: 'Refugio', markup: '<path d="m-9 0 9-7 9 7v7h-6V2h-6v5h-6Z"/>' },
+  { id: 'mirador', label: 'Mirador', markup: '<path d="M-9 0s3.2-5 9-5 9 5 9 5-3.2 5-9 5-9-5-9-5Z"/><circle cx="0" cy="0" r="2"/>' },
+  { id: 'camping', label: 'Camping', markup: '<path d="m-9 7 9-14 9 14H-9Z"/><path d="M0-7V7m0 0 4 0"/>' },
+  { id: 'aparcamiento', label: 'Aparcamiento', markup: '<text x="-4.8" y="5.6" fill="#fff" stroke="none" font-family="system-ui,sans-serif" font-size="15" font-weight="700">P</text>' },
+  { id: 'cruce', label: 'Cruce', markup: '<path d="M0 8V-7M0-4h8v5H0m0-3h-8v5h8"/>' },
+  { id: 'arbol', label: 'Árbol', markup: '<path d="m0-8-6 7h3l-5 6h6v3h4V5h6L3-1h3L0-8Z"/>' }
+];
+const DEFAULT_WAYPOINT_COLOR = '#e9a23b';
+const waypointIconCache = new globalThis.Map();
+
+function waypointSymbol(symbolId) {
+  return WAYPOINT_SYMBOLS.find((symbol) => symbol.id === symbolId) || WAYPOINT_SYMBOLS[0];
+}
+
+function waypointSymbolId(waypoint) {
+  if (WAYPOINT_SYMBOLS.some((symbol) => symbol.id === waypoint?.symbol)) return waypoint.symbol;
+  const legacyKind = String(waypoint?.kind || '').toLocaleLowerCase('es');
+  return WAYPOINT_SYMBOLS.find((symbol) => symbol.id !== 'point' && legacyKind.includes(symbol.label.toLocaleLowerCase('es')))?.id || 'point';
+}
+
+function waypointColor(value) {
+  return /^#[0-9a-f]{6}$/i.test(value || '') ? value : DEFAULT_WAYPOINT_COLOR;
+}
+
+function waypointSvg(symbolId, color) {
+  const icon = waypointSymbol(symbolId);
+  const fill = waypointColor(color);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14.5" fill="${fill}" stroke="#fff" stroke-width="2"/><g transform="translate(16 16)" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon.markup}</g></svg>`;
+}
+
+function waypointIcon(symbolId, color) {
+  const safeColor = waypointColor(color);
+  const key = `${waypointSymbolId({ symbol: symbolId })}:${safeColor}`;
+  if (!waypointIconCache.has(key)) {
+    const src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(waypointSvg(symbolId, safeColor))}`;
+    waypointIconCache.set(key, new Icon({ src, anchor: [0.5, 0.5], anchorXUnits: 'fraction', anchorYUnits: 'fraction' }));
+  }
+  return waypointIconCache.get(key);
+}
+
+function fillWaypointSymbolSelect(select, selected = 'point') {
+  select.replaceChildren(...WAYPOINT_SYMBOLS.map((symbol) => {
+    const option = document.createElement('option');
+    option.value = symbol.id;
+    option.textContent = symbol.label;
+    return option;
+  }));
+  select.value = waypointSymbol(selected).id;
+}
+
 const waypointLayer = new VectorLayer({
   source: waypointSource,
   zIndex: 40,
-  style: (feature) => new Style({
-    image: new CircleStyle({ radius: 7, fill: new Fill({ color: '#e9a23b' }), stroke: new Stroke({ color: '#fff', width: 2 }) }),
-    text: new Text({ text: feature.get('name') || '', offsetY: -17, fill: new Fill({ color: '#26332d' }), stroke: new Stroke({ color: '#fff', width: 3 }), font: '600 12px system-ui' })
-  })
+  style: (feature) => {
+    if (feature.get('visible') === false) return undefined;
+    return new Style({
+      image: waypointIcon(feature.get('symbol'), feature.get('color')),
+      text: new Text({ text: feature.get('name') || '', offsetY: -23, fill: new Fill({ color: '#26332d' }), stroke: new Stroke({ color: '#fff', width: 3 }), font: '600 12px system-ui' })
+    });
+  }
 });
 
 const map = new Map({
@@ -329,7 +386,14 @@ function syncMapFeatures() {
   }
   for (const waypoint of state.waypoints) {
     const feature = new Feature({ geometry: new Point(fromLonLat(waypoint.coordinates)) });
-    feature.setProperties({ id: waypoint.id, name: waypoint.name, kind: waypoint.kind || 'Punto de interés' });
+    feature.setProperties({
+      id: waypoint.id,
+      name: waypoint.name,
+      kind: waypoint.kind || waypointSymbol(waypointSymbolId(waypoint)).label,
+      symbol: waypointSymbolId(waypoint),
+      color: waypointColor(waypoint.color),
+      visible: waypoint.visible !== false
+    });
     waypointSource.addFeature(feature);
   }
   drawPreview();
@@ -465,15 +529,86 @@ function renderLists() {
     state.waypoints.forEach((waypoint, index) => {
       const row = document.createElement('div');
       row.className = 'list-row waypoint-row';
-      const dot = document.createElement('span');
-      dot.className = 'waypoint-dot';
+      const symbolId = waypointSymbolId(waypoint);
+      const color = waypointColor(waypoint.color);
+      const summary = document.createElement('div');
+      summary.className = 'waypoint-summary';
+      const icon = document.createElement('span');
+      icon.className = 'waypoint-icon';
+      icon.innerHTML = waypointSvg(symbolId, color);
       const text = document.createElement('span');
       text.className = 'list-row-text';
       const name = document.createElement('strong');
-      name.textContent = waypoint.name || `Punto ${index + 1}`;
+      name.textContent = waypoint.name || `${waypointSymbol(symbolId).label} ${index + 1}`;
       const meta = document.createElement('small');
       meta.textContent = coordsToText(waypoint.coordinates);
       text.append(name, meta);
+      summary.append(icon, text);
+
+      const actions = document.createElement('div');
+      actions.className = 'waypoint-actions';
+      const symbolSelect = document.createElement('select');
+      symbolSelect.className = 'waypoint-symbol-select';
+      fillWaypointSymbolSelect(symbolSelect, symbolId);
+      symbolSelect.setAttribute('aria-label', `Símbolo de ${name.textContent}`);
+      symbolSelect.title = 'Cambiar símbolo';
+      symbolSelect.addEventListener('change', () => {
+        waypoint.symbol = symbolSelect.value;
+        waypoint.kind = waypointSymbol(waypoint.symbol).label;
+        const feature = waypointSource.getFeatures().find((candidate) => candidate.get('id') === waypoint.id);
+        if (feature) feature.setProperties({ symbol: waypoint.symbol, kind: waypoint.kind });
+        waypointLayer.changed();
+        saveLocalState();
+        renderLists();
+      });
+
+      const colorPicker = document.createElement('input');
+      colorPicker.className = 'waypoint-color-picker';
+      colorPicker.type = 'color';
+      colorPicker.value = color;
+      colorPicker.setAttribute('aria-label', `Color de ${name.textContent}`);
+      colorPicker.title = 'Cambiar color del símbolo';
+      colorPicker.addEventListener('input', () => {
+        waypoint.color = colorPicker.value;
+        icon.innerHTML = waypointSvg(symbolId, waypoint.color);
+        const feature = waypointSource.getFeatures().find((candidate) => candidate.get('id') === waypoint.id);
+        if (feature) feature.set('color', waypoint.color);
+        waypointLayer.changed();
+      });
+      colorPicker.addEventListener('change', saveLocalState);
+
+      const visibility = document.createElement('button');
+      visibility.className = 'icon-button';
+      visibility.type = 'button';
+      visibility.textContent = waypoint.visible === false ? '○' : '◉';
+      visibility.setAttribute('aria-label', waypoint.visible === false ? `Mostrar ${name.textContent}` : `Ocultar ${name.textContent}`);
+      visibility.setAttribute('aria-pressed', String(waypoint.visible !== false));
+      visibility.title = waypoint.visible === false ? 'Mostrar punto en el mapa' : 'Ocultar punto en el mapa';
+      visibility.addEventListener('click', () => {
+        waypoint.visible = waypoint.visible === false;
+        const feature = waypointSource.getFeatures().find((candidate) => candidate.get('id') === waypoint.id);
+        if (feature) feature.set('visible', waypoint.visible);
+        waypointLayer.changed();
+        saveLocalState();
+        renderLists();
+      });
+
+      const rename = document.createElement('button');
+      rename.className = 'icon-button';
+      rename.type = 'button';
+      rename.textContent = '✎';
+      rename.setAttribute('aria-label', `Renombrar ${name.textContent}`);
+      rename.title = 'Renombrar punto';
+      rename.addEventListener('click', () => {
+        const updated = window.prompt('Nombre del punto', waypoint.name || name.textContent);
+        if (updated === null || !updated.trim()) return;
+        waypoint.name = updated.trim();
+        const feature = waypointSource.getFeatures().find((candidate) => candidate.get('id') === waypoint.id);
+        if (feature) feature.set('name', waypoint.name);
+        saveLocalState();
+        renderLists();
+      });
+
       const remove = document.createElement('button');
       remove.className = 'icon-button';
       remove.type = 'button';
@@ -484,7 +619,8 @@ function renderLists() {
         saveLocalState();
         syncMapFeatures();
       });
-      row.append(dot, text, remove);
+      actions.append(symbolSelect, colorPicker, visibility, rename, remove);
+      row.append(summary, actions);
       waypointList.append(row);
     });
   }
@@ -529,8 +665,19 @@ function setMode(mode) {
 
 function addWaypoint(coordinates, suppliedName = '') {
   const input = $('waypointName');
-  const name = suppliedName || input.value.trim() || `Punto ${state.waypoints.length + 1}`;
-  state.waypoints.push({ id: createId(), name, kind: 'Punto de interés', coordinates });
+  const symbolId = $('waypointSymbol').value || 'point';
+  const symbol = waypointSymbol(symbolId);
+  const sameTypeCount = state.waypoints.filter((waypoint) => waypointSymbolId(waypoint) === symbol.id).length + 1;
+  const name = suppliedName || input.value.trim() || `${symbol.label} ${sameTypeCount}`;
+  state.waypoints.push({
+    id: createId(),
+    name,
+    kind: symbol.label,
+    symbol: symbol.id,
+    color: DEFAULT_WAYPOINT_COLOR,
+    visible: true,
+    coordinates
+  });
   input.value = '';
   saveLocalState();
   syncMapFeatures();
@@ -1083,6 +1230,7 @@ function bindSidebarResizer() {
 }
 
 function bindEvents() {
+  fillWaypointSymbolSelect($('waypointSymbol'), 'point');
   bindSidebarResizer();
   $('baseMap').addEventListener('change', (event) => chooseBaseLayer(event.target.value));
   const trailsToggle = $('officialTrailsToggle');
