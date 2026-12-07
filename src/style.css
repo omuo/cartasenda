@@ -55,6 +55,8 @@ h1 { margin: 0; color: #1c3028; font-size: 23px; line-height: 1.15; letter-spaci
 .live-dot { color: #56826d; font-size: 10px; }
 .live-dot::before { content: ""; width: 6px; height: 6px; display: inline-block; margin: 0 5px 1px 0; border-radius: 50%; background: #57a477; }
 .field-label { display: block; margin: 10px 0 6px; color: #637169; font-size: 10px; font-weight: 700; }
+.overlay-toggle { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: #35463e; font-size: 12px; font-weight: 650; cursor: pointer; }
+.overlay-toggle input { width: 15px; height: 15px; accent-color: var(--green); }
 .control { width: 100%; min-height: 36px; border: 1px solid #dfe6e1; border-radius: 8px; padding: 8px 10px; outline: none; color: #293a32; background: #fff; font-size: 11px; }
 .control:focus, .coordinate-input:focus { border-color: #76a18c; box-shadow: 0 0 0 3px rgba(70, 126, 96, .12); }
 .control::placeholder, .coordinate-input::placeholder { color: #a2ada6; }
