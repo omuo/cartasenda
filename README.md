@@ -2,12 +2,13 @@
 
 Aplicación web estática para planificar rutas de senderismo. El proyecto está preparado para publicarse en GitHub Pages; no necesita servidor propio ni incluye teselas cartográficas en el repositorio.
 
+Consulta el [manual de usuario](docs/manual-usuario.md) para ver cómo planificar, importar y exportar rutas.
+
 ## Funciones de esta primera versión
 
 - Cartografía en línea del IGN/CNIG: Mapa Topográfico Nacional ráster, PNOA Máxima Actualidad y topográfico vectorial.
 - Mapa vectorial alternativo de OpenStreetMap servido por OpenFreeMap.
 - Capa opcional de senderos homologados GR, PR y SL del servicio de teselas IGN/CNIG-FEDME, superpuesta al mapa elegido.
-
 - Cálculo de rutas entre dos o más puntos mediante BRouter, con perfil de senderismo y datos de caminos de OpenStreetMap.
 - Dibujo manual, guardado y eliminación de tramos independientes.
 - Color personalizable por tramo, conservado con el proyecto local.
