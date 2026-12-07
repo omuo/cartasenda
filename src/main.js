@@ -90,27 +90,11 @@ const baseLayers = {
 const officialTrails = new LayerGroup({ visible: false, properties: { title: 'Senderos homologados GR, PR y SL' } });
 
 
-const vectorBaseResults = await Promise.allSettled([
+const vectorBaseResultsPromise = Promise.allSettled([
   apply(baseLayers.ignVector, IGN_VECTOR_STYLE_URL),
   apply(baseLayers.osmVector, OSM_VECTOR_STYLE_URL),
   apply(officialTrails, OFFICIAL_TRAILS_STYLE_URL)
 ]);
-if (vectorBaseResults[0].status === 'fulfilled') {
-  baseLayers.ignVector.set('attributions', 'Cartografía vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
-} else {
-  $('baseMap').querySelector('option[value="ign-vector"]').textContent = 'IGN · Mapa vectorial (no disponible temporalmente)';
-}
-if (vectorBaseResults[1].status === 'fulfilled') {
-  baseLayers.osmVector.set('attributions', 'OpenFreeMap © OpenMapTiles · datos © OpenStreetMap contributors');
-} else {
-  $('baseMap').querySelector('option[value="osm-vector"]').textContent = 'OpenStreetMap · Mapa vectorial (no disponible temporalmente)';
-}
-if (vectorBaseResults[2].status === 'fulfilled') {
-  officialTrails.set('attributions', 'Senderos homologados: © IGN/CNIG y FEDME');
-} else {
-  $('officialTrailsToggle').disabled = true;
-  $('officialTrailsToggle').parentElement.title = 'El servicio de senderos no está disponible temporalmente.';
-}
 
 const routeSource = new VectorSource();
 const waypointSource = new VectorSource();
@@ -206,6 +190,27 @@ const map = new Map({
   target: mapElement,
   layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.ignVector, baseLayers.osmVector, officialTrails, routeLayer, previewLayer, waypointLayer],
   view: new View({ center: fromLonLat([-3.7, 40.3]), zoom: 7, minZoom: 3, maxZoom: 20 })
+});
+
+vectorBaseResultsPromise.then((vectorBaseResults) => {
+  
+  if (vectorBaseResults[0].status === 'fulfilled') {
+    baseLayers.ignVector.set('attributions', 'Cartografía vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
+  } else {
+    $('baseMap').querySelector('option[value="ign-vector"]').textContent = 'IGN · Mapa vectorial (no disponible temporalmente)';
+  }
+  if (vectorBaseResults[1].status === 'fulfilled') {
+    baseLayers.osmVector.set('attributions', 'OpenFreeMap © OpenMapTiles · datos © OpenStreetMap contributors');
+  } else {
+    $('baseMap').querySelector('option[value="osm-vector"]').textContent = 'OpenStreetMap · Mapa vectorial (no disponible temporalmente)';
+  }
+  if (vectorBaseResults[2].status === 'fulfilled') {
+    officialTrails.set('attributions', 'Senderos homologados: © IGN/CNIG y FEDME');
+  } else {
+    $('officialTrailsToggle').disabled = true;
+    $('officialTrailsToggle').parentElement.title = 'El servicio de senderos no está disponible temporalmente.';
+  }
+  map.render();
 });
 
 map.getViewport().addEventListener('contextmenu', (event) => event.preventDefault());
