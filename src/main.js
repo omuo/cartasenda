@@ -102,7 +102,7 @@ const waypointLayer = new VectorLayer({
 
 const map = new Map({
   target: mapElement,
-  layers: [baseLayers.mtn, baseLayers.pnoa, baseLayers.vector, routeLayer, previewLayer, waypointLayer],
+  layers: [baseLayers.mtn, baseLayers.pnoa, routeLayer, previewLayer, waypointLayer],
   view: new View({ center: fromLonLat([-3.7, 40.3]), zoom: 7, minZoom: 3, maxZoom: 20 })
 });
 
@@ -799,7 +799,10 @@ function bindEvents() {
 async function initializeVectorBase() {
   try {
     await apply(baseLayers.vector, VECTOR_STYLE_URL);
+    baseLayers.vector.setZIndex(0);
     baseLayers.vector.set('attributions', 'Mapa vectorial: © IGN/CNIG y Sistema Cartográfico Nacional');
+    map.addLayer(baseLayers.vector);
+    map.render();
   } catch {
     $('mapSubtitle').textContent = 'La capa vectorial del IGN no respondió; puedes usar MTN o PNOA.';
     $('baseMap').querySelector('option[value="vector"]').textContent = 'IGN · Mapa vectorial topográfico (no disponible temporalmente)';
